@@ -92,22 +92,24 @@ class LicenseController extends Controller
 
         // Fetch the customer card details
         $zohoService = new ZohoService();
+        $accessToken = $zohoService->refreshAccessToken();
         $customer_card_id = DB::table('cxs_licensed_products')
             ->where('company_id', $company_id)
             ->value('card_id');
 
-        $accessToken = $zohoService->refreshAccessToken();
-        $card_details = $zohoService->getCardDetails($accessToken, $company_id, $customer_card_id);
-        $card_type = $card_details["code"] == 0 && (count($card_details["cards"]) > 0)
-            ? $card_details["cards"]["card_type"]
-            : '-';
-
+        if ($customer_card_id) {
+            $card_details = $zohoService->getCardDetails($accessToken, $company_id, $customer_card_id);
+            $card_type = $card_details["code"] == 0 && (count($card_details["cards"]) > 0)
+                ? ucwords($card_details["cards"]["card_type"])
+                : '-';
+        }else {
+            $card_type = "-";
+        }
         // Fetch licenses from database
         $licenses = DB::table('cxs_manage_licenses')
             ->where('user_id', $user_id)
             ->where('company_id', $company_id)
             ->get();
-        // dd($user_id);
         $licenseArray = [];
         foreach ($licenses as $license) {
             $licenseArray[$license->plan_code] = $license->total_licenses;
@@ -122,7 +124,6 @@ class LicenseController extends Controller
         // $accessToken = $zohoService->refreshAccessToken();
         /*************get Live Subscription*************/
         $subscriptions = $zohoService->getLiveSubscriptions($accessToken, $company_id);
-
         if (!$subscriptions || !isset($subscriptions->subscriptions)) {
             return response()->json([
                 'error' => 'Failed to fetch subscription data'
@@ -136,7 +137,7 @@ class LicenseController extends Controller
                 'next_billing_at' => date('m/d/Y', strtotime($subscription->next_billing_at)),
                 'total_licenses' => $licenseArray[$subscription->plan_code] ?? 0,
                 'amount' => number_format($subscription->amount, 2),
-                'payment_method' => ucwords($card_type)
+                'payment_method' => $card_type
             ];
         }
 
@@ -170,8 +171,9 @@ class LicenseController extends Controller
 
 
         if ($results['code'] == 0) {
-            $date = Carbon::parse($results['subscription']['next_billing_at']); // You can use any date here
-            $next_billing_date = $date->format('m/d/Y');
+
+            $date = isset($results['subscription']['next_billing_at']) ? Carbon::parse($results['subscription']['next_billing_at']) : ""; // You can use any date here
+            $next_billing_date = ($date != "") ? $date->format('m/d/Y') : "";
             $amount = $results['subscription']['amount'];
             if (isset($results['subscription']['card'])) {
                 $card_number .= $results['subscription']['card']['last_four_digits'];
@@ -312,7 +314,6 @@ class LicenseController extends Controller
                     $accessToken = $zohoService->refreshAccessToken();
                     $result = $zohoService->processZohoSubscription($accessToken, "create", $sub_data);
                     $resultArray = json_decode(json_encode($result), true); // Convert to array
-                    // dd($resultArray);
                     if (isset($resultArray['code']) && $resultArray['code'] == 102037) {
                         return response()->json([
                             'error' => 'Unable to create more than 50 subscriptions in test organizations.',
@@ -733,73 +734,73 @@ class LicenseController extends Controller
         }
     }
 
-    public function updateSubscription(Request $request)
-    {
-        $success = 0;
-        $message = '';
-        $redirectUrl = '';
+    // public function updateSubscription(Request $request)
+    // {
+    //     $success = 0;
+    //     $message = '';
+    //     $redirectUrl = '';
 
-        try {
-            $user = CxsUser::with('company')->find(auth()->id());
-            // Get licensed products for current user
-            $licensedProduct = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+    //     try {
+    //         $user = CxsUser::with('company')->find(auth()->id());
+    //         // Get licensed products for current user
+    //         $licensedProduct = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
 
-            if (!$licensedProduct) {
-                return response()->json([
-                    'success' => $success,
-                    'message' => 'No licensed product found',
-                    'redirect_url' => $redirectUrl
-                ]);
-            }
+    //         if (!$licensedProduct) {
+    //             return response()->json([
+    //                 'success' => $success,
+    //                 'message' => 'No licensed product found',
+    //                 'redirect_url' => $redirectUrl
+    //             ]);
+    //         }
 
-            if ($licensedProduct) {
-                $subscription_id = $licensedProduct->subscription_id;
-                if ($subscription_id) {
-                    $zohoService = new ZohoService();
-                    $accessToken = $zohoService->refreshAccessToken();
-                    $orgId = env('ZOHO_ORGANIZATION_ID');
-                    $serviceUrl = 'https://subscriptions.zoho.com/hostedpages/updatecard';
+    //         if ($licensedProduct) {
+    //             $subscription_id = $licensedProduct->subscription_id;
+    //             if ($subscription_id) {
+    //                 $zohoService = new ZohoService();
+    //                 $accessToken = $zohoService->refreshAccessToken();
+    //                 $orgId = env('ZOHO_ORGANIZATION_ID');
+    //                 $serviceUrl = 'https://subscriptions.zoho.com/hostedpages/updatecard';
 
-                    $redirect_url = redirect(env('UI_URL')); // Laravel URL helper for redirect
-                    if ($user->company->account_status) {
-                        $redirect_url .= '?bnl=true';
-                    }
+    //                 $redirect_url = redirect(env('UI_URL')); // Laravel URL helper for redirect
+    //                 if ($user->company->account_status) {
+    //                     $redirect_url .= '?bnl=true';
+    //                 }
 
-                    // API request data
-                    $data = [
-                        'subscription_id' => $subscription_id,
-                        'redirect_url' => $redirect_url,
-                    ];
+    //                 // API request data
+    //                 $data = [
+    //                     'subscription_id' => $subscription_id,
+    //                     'redirect_url' => $redirect_url,
+    //                 ];
 
-                    // Make the API call to Zoho
-                    $response = $this->client->request('POST', $serviceUrl, [
-                        'headers' => [
-                            'Authorization' => 'Zoho-oauthtoken ' . $accessToken,
-                            'X-com-zoho-subscriptions-organizationid' => $orgId,
-                            'Content-Type' => 'application/json',
-                        ]
-                    ]);
+    //                 // Make the API call to Zoho
+    //                 $response = $this->client->request('POST', $serviceUrl, [
+    //                     'headers' => [
+    //                         'Authorization' => 'Zoho-oauthtoken ' . $accessToken,
+    //                         'X-com-zoho-subscriptions-organizationid' => $orgId,
+    //                         'Content-Type' => 'application/json',
+    //                     ]
+    //                 ]);
 
-                    // Parse the response
-                    if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
-                        $body = $response->getBody();
-                        $data = json_decode($body, true);
-                        $url = $data['hostedpage']['url'] ?? null;
-                        return response()->json([
-                            'success' => 1,
-                            'redirect_url' => $url
-                        ]);
-                    }
-                }
-            }
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => 0,
-                'message' => 'An error occurred: ' . $e->getMessage(),
-                'redirect_url' => ''
-            ]);
-        }
-    }
+    //                 // Parse the response
+    //                 if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
+    //                     $body = $response->getBody();
+    //                     $data = json_decode($body, true);
+    //                     $url = $data['hostedpage']['url'] ?? null;
+    //                     return response()->json([
+    //                         'success' => 1,
+    //                         'redirect_url' => $url
+    //                     ]);
+    //                 }
+    //             }
+    //         }
+    //     } catch (\Exception $e) {
+    //         return response()->json([
+    //             'success' => 0,
+    //             'message' => 'An error occurred: ' . $e->getMessage(),
+    //             'redirect_url' => ''
+    //         ]);
+    //     }
+    // }
 
 
 }

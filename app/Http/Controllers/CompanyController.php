@@ -24,7 +24,9 @@ class CompanyController extends Controller
             $user = auth()->user();
             $user = CxsUser::with('company')->find($user->id);
             $companyId = $user->company->id;
-            $path = $request->file('file')->store('uploads', 'public'); // 'uploads' is the directory in storage/app/public
+            $timestamp = now()->timestamp;
+            $filename = $user->id . $companyId .  $timestamp . '.' . $request->file('file')->getClientOriginalExtension();
+            $path = $request->file('file')->storeAs('', $filename, 'public');   // 'uploads' is the directory in storage/app/public
             Company::where('id', $companyId)->update([
                 'company_logo' =>$path,  
                 'last_update_date' => Carbon::now(),

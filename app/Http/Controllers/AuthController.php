@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\CxsUser;
 use App\Models\Company;
+use App\Models\Project;
 use Illuminate\Support\Facades\Auth;
 use Tymon\JWTAuth\Facades\JWTAuth;
 use Illuminate\Support\Facades\Hash;
@@ -18,10 +19,12 @@ use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use App\Traits\GlobalVariablesTrait;
 use App\Mail\SendConfirmationMail;
+use App\Mail\LoginOtpMail;
+use Log;
 use Illuminate\Http\JsonResponse;
-
-
-
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\Cache;
 
 
 
@@ -30,8 +33,6 @@ class AuthController extends Controller
     protected $zohoService;
     protected $client;
     use GlobalVariablesTrait;
-
-
 
     public function __construct(ZohoService $zohoService)
     {
@@ -63,39 +64,49 @@ class AuthController extends Controller
         return response()->json([
             'user' => $user,
             'token' => $token,
-        ],201);
+        ], 201);
     }
 
     public function signup(Request $request)
     {
-        $validator = Validator::make($request->all(), [
-            'companyName' => 'required|string|max:255',
-            // 'email' => 'required|string|email|max:255|unique:cxs_user',
-            'plan' => 'required|string',
-        ]);
+        try {
 
-        if ($validator->fails()) {
-            return response()->json($validator->errors(), 422);
+            $validator = Validator::make($request->all(), [
+                'company_name' => 'required|string|max:255|unique:cxs_company',
+                'email' => 'required|string|email|max:255|unique:cxs_user',
+                'plan' => 'required|string',
+            ]);
+
+            if ($validator->fails()) {
+                return response()->json($validator->errors(), 422);
+            }
+            $domain_arr = explode("@", $request->email);
+            $display_name = ucwords($domain_arr[0]);
+            $domain = $domain_arr[1];
+            $data = [
+                "customer" => ["display_name" => $request->company_name, "company_name" => $request->company_name, "email" => $request->email],
+                "plan" => ["plan_code" => $request->plan],
+                "auto_collect" => false
+            ];
+            $accessToken = $this->zohoService->refreshAccessToken();
+            /*************Create Subscription*************/
+            $subscription_data = $this->zohoService->createSubscription($accessToken, $data);
+            // $error = $subscription_data->getData();
+            // if($error->code == 400){
+            //     return response()->json(['error' => $error->error], 400);
+            // }
+
+            $create_user = $this->createZoho($subscription_data['subscription']);
+
+            return response()->json(['subscription_details' => $subscription_data['subscription']['subscription_id']], 200);
+        } catch (QueryException $e) {
+            // Log the SQL error for debugging
+            \Log::error($e->getMessage());
+
+            // Return a user-friendly response
+            return response()->json(['message' => $e->getMessage()], 500);
         }
-        $domain_arr = explode("@", $request->email);
-        $display_name = ucwords($domain_arr[0]);
-        $domain = $domain_arr[1];
-        $data = [
-            "customer" => ["display_name" => $request->companyName, "company_name" => $request->companyName, "email" => $request->email],
-            "plan" => ["plan_code" => $request->plan],
-            "auto_collect" => false
-        ];
-        $accessToken = $this->zohoService->refreshAccessToken();
-        /*************Create Subscription*************/
-        $subscription_data = $this->zohoService->createSubscription($accessToken, $data);
-        // $error = $subscription_data->getData();
-        // if($error->code == 400){
-        //     return response()->json(['error' => $error->error], 400);
-        // }
-        
-        $create_user = $this->createZoho($subscription_data['subscription']);
 
-        return response()->json(['subscription_details' => $subscription_data['subscription']['subscription_id']], 200);
     }
     public function createZoho($subscription_details)
     {
@@ -119,7 +130,7 @@ class AuthController extends Controller
         // Create User
         $user = new CxsUser();
         $user->email = strtolower($user_email);
-        $user->password =  Hash::make($decryptedPassword);
+        $user->OTP = $decryptedPassword;
         $user->user_plan = 'ENTERPRISE';
         $user->company_name = ucwords($subscription_details["customer"]["company_name"]);
         $user->login_source = "Coexsys";
@@ -162,7 +173,7 @@ class AuthController extends Controller
 
         // Create License
         // if (!empty($ArrLicenseProduct)) {
-           $license =  $this->createLicense($subscription_details, $user->id);
+        $license = $this->createLicense($subscription_details, $user->id);
         // }
 
         // Create Employee if required
@@ -171,10 +182,12 @@ class AuthController extends Controller
         // }
 
         // Send Confirmation Email
-        $userDetails = ["id" => $user->id, "password" => $decryptedPassword, "user_email" => $user['email'], "full_name" => $user['full_name'], "subscription_id" => $subscription_details['subscription_id'], "plan_name" => $subscription_details["plan"]["name"], "plan_price" => $subscription_details["plan"]["price"], "interval_unit" =>  $subscription_details["plan"]["plan_code"], 'trial_ends_at' => $license['trial_ends_at'], 'trial_remaining_days'=> $license['trial_remaining_days']];
-        Mail::to($user['email']) 
-        ->cc('nagunurikaveri@gmail.com')  // CC the user
-        ->send(new SendConfirmationMail($userDetails));
+        $link = env('UI_URL') . "auth/forgot-password/" . md5($user->id) . "/" . md5(time()) . "/";
+
+        $userDetails = ["id" => $user->id, "OTP" => $decryptedPassword, "user_email" => $user['email'], "full_name" => $user['full_name'], "subscription_id" => $subscription_details['subscription_id'], "plan_name" => $subscription_details["plan"]["name"], "plan_price" => $subscription_details["plan"]["price"], "interval_unit" => $subscription_details["plan"]["interval_unit"], 'trial_ends_at' => $license['trial_ends_at'], 'trial_remaining_days' => $license['trial_remaining_days'], 'link' => $link];
+        Mail::to($user['email'])
+            ->cc('kaveri.nagunuri@coexsys.com')  // CC the user
+            ->send(new SendConfirmationMail($userDetails));
         return response()->json(['status' => 'success', 'user_id' => $user->id]);
     }
 
@@ -303,9 +316,9 @@ class AuthController extends Controller
     {
         $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
         // Using DateTime
-         $date = new DateTime('now', new DateTimeZone($currentTimezone));
-         $date = Carbon::now($currentTimezone);
-         $currentTz = date_default_timezone_get();
+        $date = new DateTime('now', new DateTimeZone($currentTimezone));
+        $date = Carbon::now($currentTimezone);
+        $currentTz = date_default_timezone_get();
         $insArr = [
             'attendance_flag' => 'N',
             'issue_tracking_flag' => $ArrLicenseProduct['issue_tracking_flag'] ?? 'N',
@@ -339,7 +352,7 @@ class AuthController extends Controller
             DB::table('cxs_licensed_products')->where('user_id', $userId)->update([$insArr]);
         } else {
             // Insert new record
-            $insArr['created_by'] =$ArrLicenseProduct["customer"]["email"];
+            $insArr['created_by'] = $ArrLicenseProduct["customer"]["email"];
             $insArr['creation_date'] = $date;
             $insArr['created_timezone'] = $currentTz;
             DB::table('cxs_licensed_products')->insert($insArr);
@@ -418,7 +431,7 @@ class AuthController extends Controller
         $link = env('UI_URL') . "auth/forgot-password/" . md5($user->id) . "/" . md5(time()) . "/";
         // Send Link via email
         Mail::to($user->email) // Tech support email
-            ->cc('nagunurikaveri@gmail.com')  // CC the user
+            ->cc('kaveri.nagunuri@coexsys.com')  // CC the user
             ->send(new ForgotPassword($user->full_name, $link));
 
         return response()->json([
@@ -426,34 +439,12 @@ class AuthController extends Controller
         ]);
     }
 
-    // public function login(Request $request)
-    // {
-    //     $request->validate([
-    //         'email' => 'required|string',
-    //         'password' => 'required|string',
-    //     ]);
-    //     $credentials = $request->only('email', 'password');
 
-    //     // if (!Auth::attempt($credentials)) {
-    //     //     return response()->json(['error' => 'Invalid email or password'], 401);
-    //     // }
-    //     if (!$token = JWTAuth::attempt($credentials)) {
-    //         return response()->json(['error' => 'Unauthorized'], 401);
-    //     }
-    //     $user = $request->user();
-    //     $user = CxsUser::with('company')->find($user->id);
-    //     $company_logo = $user->company->company_logo ?? '';
-    //     return response()->json([
-    //         'access_token' => $token,
-    //         'token_type' => 'bearer',
-    //         'expires_in' => auth('api')->factory()->getTTL() * 60,
-    //         'company_logo' => $company_logo,
-    //     ]);
-    // }
     public function login(Request $request): JsonResponse
     {
         $email = $request->input('email');
         $password = $request->input('password');
+        $keepSignIn = $request->input('rememberMe', '');
 
         if ($email === null || trim($email) === '') {
             return response()->json([
@@ -479,10 +470,80 @@ class AuthController extends Controller
             ], 400);
         }
 
-        $user = CxsUser::query()->where('email', $email)->first();
+        $user = CxsUser::where('email', $email)->first();
+        if ($user === null) {
+            return response()->json([
+                'name' => 'Bad Request',
+                'target' => 'email',
+                'message' => 'Email does not exist'
+            ], 400);
+        }
+        if (!Hash::check($password, $user->password)) {
+            return response()->json([
+                'name' => 'Bad Request',
+                'target' => 'password',
+                'message' => 'Password is incorrect'
+            ], 400);
+        }
+        // Generate OTP
+        $otp = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
-        // $user = CxsUser::with('company')->where('email', $email)->first();
-        $companyDetails = Company::where('id',$user->company_id)->first();
+        // Store OTP in cache with 5 minutes expiry
+        Cache::put('login_otp_' . $email, $otp, 300);
+        $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
+        date_default_timezone_set($currentTimezone);  // Set PHP's default timezone
+        $date = new DateTime('now', new DateTimeZone($currentTimezone));
+        $date = Carbon::now($currentTimezone);
+        $currentTz = date_default_timezone_get();
+        $user->last_update_date = $date;
+        $user->updated_timezone = $currentTz;
+        $user->last_updated_by = $user->email;
+        $user->OTP = $otp;
+        $user->save();
+        $userDetails = ["OTP" => $otp, "user_email" => $email];
+        try {
+            Mail::to($userDetails['user_email'])
+            ->cc('kaveri.nagunuri@coexsys.com')->send(new LoginOtpMail($userDetails));
+            // Optionally, log success or perform other actions
+            Log::info("OTP email sent successfully to ".$userDetails['user_email']);
+        } catch (\Exception $e) {
+            // Handle the error, log it, or notify the admin
+            Log::error("Failed to send OTP email to {$email}: " . $e->getMessage());
+            // Optionally, provide feedback to the user or take alternate actions
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to send OTP email. Please try again later.',
+            ], 500);
+        }
+        return response()->json([
+            'message' => 'OTP sent successfully',
+        ], 200);
+    }
+    public function verifyLoginOTP(Request $request): JsonResponse
+    {
+        $email = $request->input('email');
+        $password = $request->input('password');
+        $otp = $request->input('otp');
+        $keepSignIn = $request->input('rememberMe', '');
+
+        $user = CxsUser::where('email', $email)->first();
+
+        // Validate OTP
+        // $cachedOTP = Cache::get('login_otp_' . $email);
+        
+        if ($user === null || $user->OTP !== $otp) {
+            return response()->json([
+                'name' => 'Bad Request',
+                'target' => 'otp',
+                'message' => 'Invalid or expired OTP'
+            ], 400);
+        }
+
+        // Clear used OTP
+        Cache::forget('login_otp_' . $email);
+        $user->OTP = "";
+        $user->save();
+
 
         if ($user === null) {
             return response()->json([
@@ -491,7 +552,6 @@ class AuthController extends Controller
                 'message' => 'Email does not exist'
             ], 400);
         }
-
         if (!Hash::check($password, $user->password)) {
             return response()->json([
                 'name' => 'Bad Request',
@@ -499,13 +559,50 @@ class AuthController extends Controller
                 'message' => 'Password is incorrect'
             ], 400);
         }
+        $companyDetails = Company::where('id', $user->company_id)->first()->toArray();
+        
+        try {
+            // Fetch subscription details
+            $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+            
+            if (!$subscriptionDetails) {
+                $user["is_trial"] = null;
+            } else {
+                $subscriptionDetails = (array) $subscriptionDetails;
+        
+                if ($subscriptionDetails["zoho_subscription_status"] == "trial") {
+                    $user["is_trial"] = true;
+                    $trialEndsAt = Carbon::parse($subscriptionDetails["trial_ends_at"]);
+                    $currentDate = Carbon::now();
+        
+                    if ($currentDate->greaterThan($trialEndsAt)) {
+                        $user["trial_remaining_days"] = 0;
+                    } else {
+                        $user["trial_remaining_days"] = $currentDate->diffInDays($trialEndsAt, false) + 1;
+                    }
+                } else {
+                    $user["is_trial"] = false;
+                }
+            }
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'An error occurred while fetching subscription details.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+
+        if (is_array($companyDetails) && isset($companyDetails['company_logo'])) {
+            $user["company_logo"] = $companyDetails['company_logo'] !== "" ? $companyDetails['company_logo'] : null;
+        } else {
+            $user["company_logo"] = null;
+        }
 
         $token = JWTAuth::attempt([
             'full_name' => $user->full_name,
             'email' => $email,
             'password' => $password,
         ]);
-
         if ($token === false || $token === null) {
             return response()->json([
                 'name' => 'Bad Request',
@@ -513,21 +610,74 @@ class AuthController extends Controller
             ], 400);
         }
 
-        // $projects = Project::all();
-
-        $owners = $this->getOwners();
+        $project_ids = Project::where('project_owner', $user->id)->pluck('project_id')->toArray();
+        $tasks = DB::table('cxs_projects_tasks')->whereRaw("FIND_IN_SET(?, resources)", [$user->id])->get();
+        
+        foreach ($tasks as $task) {
+            if (!in_array($task->project_id, $project_ids)) {
+                array_push($project_ids, $task->project_id);
+            }
+        }
+        
+        $projects = Project::whereIn('project_id', $project_ids)->get();
+        $owners = $this->getOwners($user);
         $company_logo = ($companyDetails['company_logo'] != "") ? $companyDetails['company_logo'] : null;
 
         return response()->json([
             'token' => $token,
             'user' => $user,
+            'expires_in' => auth('api')->factory()->getTTL() * 60,
             'company_logo' => $company_logo,
-            // 'projects' => $projects,
+            'projects' => $projects,
             'owners' => $owners
         ], 200);
     }
-    public function getOwners()
+
+    public function resendOTP(Request $request): JsonResponse
     {
+        $email = $request->input('email');
+
+        $user = CxsUser::where('email', $email)->first();
+        
+        // Generate new OTP
+        $otp = str_pad(random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        
+        // Store OTP in cache with 5 minutes expiry
+        Cache::put('login_otp_' . $email, $otp, 300);
+        $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
+        date_default_timezone_set($currentTimezone);  // Set PHP's default timezone
+        $date = new DateTime('now', new DateTimeZone($currentTimezone));
+        $date = Carbon::now($currentTimezone);
+        $currentTz = date_default_timezone_get();
+        $user->last_update_date = $date;
+        $user->updated_timezone = $currentTz;
+        $user->last_updated_by = $user->email;
+        $user->OTP = $otp;
+        $user->save();
+        $userDetails = ["OTP" => $otp, "user_email" => $email];
+        try {
+            Mail::to($userDetails['user_email'])
+            ->cc('kaveri.nagunuri@coexsys.com')->send(new LoginOtpMail($userDetails));
+            // Optionally, log success or perform other actions
+            Log::info("OTP email sent successfully to ".$userDetails['user_email']);
+        } catch (\Exception $e) {
+            // Handle the error, log it, or notify the admin
+            Log::error("Failed to send OTP email to {$email}: " . $e->getMessage());
+            // Optionally, provide feedback to the user or take alternate actions
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to send OTP email. Please try again later.',
+            ], 500);
+        }
+        return response()->json([
+            'message' => 'OTP sent successfully',
+        ], 200);
+    }
+
+    
+    public function getOwners($user)
+    {
+        $company_id = $user->company_id;
         $owners = DB::table('cxs_user as cu')
             ->select([
                 'id',
@@ -535,6 +685,7 @@ class AuthController extends Controller
                 'email'
             ])
             ->where('user_status', 'Active')
+            ->where('company_id', $company_id)
             ->whereExists(function ($query) {
                 $query->select(DB::raw(1))
                     ->from('cxs_licensed_products as cp')
@@ -545,6 +696,171 @@ class AuthController extends Controller
 
         return $owners;
     }
+    public function checkAuth(Request $request): JsonResponse
+    {
+        $token = $request->header('Authorization');
+
+        if ($token === null || trim($token) === '') {
+            return response()->json([
+                'authenticated' => false,
+            ], 200);
+        }
+
+        try {
+            $payload = JWTAuth::setToken($token)->getPayload();
+            //  $user = JWTAuth::parseToken()->authenticate();
+            // $payload = JWTAuth::getPayload();
+        } catch (\Exception $e) {
+            return response()->json([
+                'authenticated' => false,
+            ], 400);
+        }
+
+        $userid = $payload->get('sub');
+
+        $user = CxsUser::query()->where('id', $userid)->first();
+        $companyDetails = Company::where('id', $user->company_id)->first()->toArray();
+        if (is_array($companyDetails) && isset($companyDetails['company_logo'])) {
+            $user["company_logo"] = $companyDetails['company_logo'] !== "" ? $companyDetails['company_logo'] : null;
+        } else {
+            $user["company_logo"] = null;
+        }
+        try {
+            // Fetch subscription details
+            $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+            
+            // Check if subscription details are empty
+            if (!$subscriptionDetails) {
+                $user["is_trial"] = null; // Set as null if no subscription details
+            } else {
+                // Convert to array
+                $subscriptionDetails = (array) $subscriptionDetails;
+        
+                // Check if the subscription is in trial
+                if ($subscriptionDetails["zoho_subscription_status"] == "trial") {
+                    $user["is_trial"] = true;
+        
+                    // Parse the trial end date
+                    $trialEndsAt = Carbon::parse($subscriptionDetails["trial_ends_at"]);
+                    $currentDate = Carbon::now();
+        
+                    // Calculate remaining days
+                    if ($currentDate->greaterThan($trialEndsAt)) {
+                        $user["trial_remaining_days"] = 0; // Trial expired
+                    } else {
+                        $user["trial_remaining_days"] = $currentDate->diffInDays($trialEndsAt, false) + 1; // Trial active
+                    }
+                } else {
+                    $user["is_trial"] = false; // Not in trial
+                }
+            }
+        } catch (\Exception $e) {
+            // Return error response if something goes wrong
+            return response()->json([
+                'success' => false,
+                'message' => 'An error occurred while fetching subscription details.',
+                'error' => $e->getMessage(),
+            ], 500);
+        }
+
+        if ($user === null) {
+            return response()->json([
+                'authenticated' => false,
+            ], 400);
+        }
+
+        $project_ids = Project::where('project_owner', $user->id)->pluck('project_id')->toArray();
+
+        $tasks = DB::table('cxs_projects_tasks')->whereRaw("FIND_IN_SET(?, resources)", [$user->id])->get();
+        
+        foreach ($tasks as $task) {
+            if (!in_array($task->project_id, $project_ids)) {
+                array_push($project_ids, $task->project_id);
+            }
+        }
+        
+        $projects = Project::whereIn('project_id', $project_ids)->get();
+        
+        $owners = $this->getOwners($user);
+
+        return response()->json([
+            'authenticated' => true,
+            'user' => $user,
+            'projects' => $projects,
+            'owners' => $owners
+        ], 200);
+    }
+
+    /**
+     * Check if user needs OTP verification
+     */
+    public function checkUserStatus($id)
+    {
+        try {
+            $passwordReset = CxsUser::whereRaw('md5(id) = ?', $id)
+                ->first();
+
+            // Check if OTP exists and is not verified
+            $hasOtp = !empty($passwordReset->OTP);
+            return response()->json([
+                'requiresOtp' => $hasOtp,
+                'message' => $hasOtp ? 'OTP verification required' : 'Proceed to reset password'
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Error checking user status',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+    /**
+     * Verify OTP
+     */
+    public function verifyOtp(Request $request)
+    {
+        try {
+            $validator = Validator::make($request->all(), [
+                'id' => 'required',
+                'otp' => 'required|string'
+            ]);
+
+            if ($validator->fails()) {
+                return response()->json([
+                    'message' => 'Validation error',
+                    'errors' => $validator->errors()
+                ], 422);
+            }
+
+            $passwordReset = CxsUser::whereRaw('md5(id) = ?', $request->id)
+                ->where('OTP', $request->otp)
+                // ->where('otp_expires_at', '>=', Carbon::now())
+                ->first();
+
+            if (!$passwordReset) {
+                return response()->json([
+                    'message' => 'Invalid or expired OTP',
+                    'verified' => false
+                ], 400);
+            }
+
+            $passwordReset->update([
+                'OTP' => ""
+            ]);
+
+            return response()->json([
+                'message' => 'OTP verified successfully',
+                'verified' => true
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'message' => 'Error verifying OTP',
+                'error' => $e->getMessage()
+            ], 500);
+        }
+    }
+
+
 
     public function resetPassword(Request $request)
     {
@@ -556,7 +872,7 @@ class AuthController extends Controller
         if ($user) {
             $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
             date_default_timezone_set($currentTimezone);  // Set PHP's default timezone
-    
+
             // Using DateTime
             $date = new DateTime('now', new DateTimeZone($currentTimezone));
             $date = Carbon::now($currentTimezone);
@@ -569,22 +885,22 @@ class AuthController extends Controller
             $user->save();
             return response()->json(['message' => 'Successfully Reset Password']);
 
-        }else {
+        } else {
             return response()->json(['error' => 'Invalid user'], 401);
         }
 
     }
     public function getUserDetails()
     {
-        $user = auth()->user();
-        $user = CxsUser::with('company')->find($user->id);
+        $Auth = auth()->user();
+        $user = CxsUser::with('company')->find($Auth->id);
         $zohoService = new ZohoService();
         $accessToken = $zohoService->refreshAccessToken();
-        $subscriptionIds = DB::table('cxs_manage_licenses')
-            ->where('user_id', $user->id)
-            ->where('company_id', $user->company_id)
+        $subscriptionIds = DB::table('cxs_licensed_products')
+            ->where('user_id', $Auth->id)
+            ->where('company_id', $Auth->company_id)
             ->pluck('subscription_id');
-            
+
         $formattedSubscriptions = [];
         foreach ($subscriptionIds as $subscriptionId) {
             $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
@@ -592,7 +908,7 @@ class AuthController extends Controller
             $formattedSubscriptions[] = [
                 'plan_name' => $subscription["name"],
                 'plan_type' => $subscription["interval_unit"] === 'months' ? 'Monthly' : 'Yearly',
-                'next_billing_at' => isset($subscription["next_billing_at"]) ? date('m/d/Y', strtotime($subscription["next_billing_at"])): "",
+                'next_billing_at' => isset($subscription["next_billing_at"]) ? date('m/d/Y', strtotime($subscription["next_billing_at"])) : "",
                 'amount' => number_format($subscription["amount"], 2),
             ];
         }
@@ -612,7 +928,7 @@ class AuthController extends Controller
             'company_info' => [
                 'company_name' => $user->company->company_name ?? '',
                 'company_logo' => $user->company->company_logo ?? '',
-                'company_address' => $user->company->address_line1 ?? ''. $user->company->address_line2 ?? ''.  $user->company->address_line3 ?? ''. $user->company->state ?? ''. $user->company->county ?? ''. $user->company->zip ?? '' ,
+                'company_address' => $user->company->address_line1 ?? '' . $user->company->address_line2 ?? '' . $user->company->address_line3 ?? '' . $user->company->state ?? '' . $user->company->county ?? '' . $user->company->zip ?? '',
                 'account_status' => $user->company->account_status ?? '',
                 'is_close_request' => $user->company->is_close_request ?? '',
             ],

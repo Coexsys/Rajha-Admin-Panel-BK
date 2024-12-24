@@ -15,7 +15,7 @@ class Company extends Model
     protected $primaryKey = 'id';
     public $timestamps = false;
     protected $guarded = ['id'];
-    protected $fillable = ['company_name','company_logo','address_line1', 'address_line2', 'address_line3', 'state', 'county', 'zip','account_status', 'customer_portal_url', 'is_close_request','close_request_by_user_id','close_request_accept_by_admin','created_by','last_udpated_by','creation_date', 'last_update_date', 'created_timezone', 'updated_timezone'];
+    protected $fillable = ['company_name','company_logo','address_line1', 'address_line2','close_request_datetime', 'address_line3', 'state', 'county', 'zip','account_status', 'customer_portal_url', 'is_close_request','close_request_by_user_id','close_request_accept_by_admin','created_by','last_udpated_by','creation_date', 'last_update_date', 'created_timezone', 'updated_timezone'];
     protected $appends = ['created_with_timezone', 'last_update_with_timezone'];
      // Accessor for created_at to format it as desired
      public function getCreatedWithTimezoneAttribute()

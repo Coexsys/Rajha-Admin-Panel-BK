@@ -16,6 +16,7 @@ use App\Mail\SendOtpMail;
 use App\Mail\LicenseRequestMail;
 use Auth;
 use DB;
+use Log;
 use App\Models\License;
 use App\Models\Company;
 use Illuminate\Support\Facades\Cookie;
@@ -66,8 +67,8 @@ class ManageUsersController extends BaseController
         // Handle the file upload
         if ($request->hasFile('image_name')) {
             $file = $request->file('image_name');
-            $filename = time() . '_' . $file->getClientOriginalName(); // Unique filename
-            $path = $file->storeAs('uploads', $filename, 'public'); // Store the file in the 'public/uploads' directory
+            $filename = time() . $file->getClientOriginalName(); // Unique filename
+            $path = $file->storeAs('', $filename, 'public');  // Store the file in the 'public/uploads' directory
         }
         $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
         date_default_timezone_set($currentTimezone);  // Set PHP's default timezone
@@ -86,20 +87,36 @@ class ManageUsersController extends BaseController
         $input['created_timezone'] = $currTz;
         $input['company_id'] = $company_id;
         $input['company_name'] = $company_name;
+        $otp = Str::random(6);  // Generate a 6-character random string
+        $input['OTP'] = $otp;
 
         if ($validator->fails()) {
             return $this->sendError('Validation Error.', $validator->errors());
         }
-
         $user = CxsUser::create($input);
-        $otp = Str::random(6);  // Generate a 6-character random string
-        $user->otp = $otp;
-        $user->password = Hash::make($otp);
         $user->force_reset_flag = "Y";
         $user->save();
+        $link = env('UI_URL') . "auth/forgot-password/" . md5($user->id) . "/" . md5(time()) . "/";
+        $userDetails = ["id" => $user->id, "OTP" => $otp, "user_email" => $user['email'], "full_name" => $user['full_name'], 'link' =>$link];
+        // dd($userDetails);
+        // Send OTP via email
+        try {
+            Mail::to($userDetails['user_email'])->send(new SendOtpMail($userDetails));
+            // Optionally, log success or perform other actions
+            Log::info("OTP email sent successfully to ".$userDetails['user_email']);
+        } catch (\Exception $e) {
+            // Handle the error, log it, or notify the admin
+            Log::error("Failed to send OTP email to {$user->email}: " . $e->getMessage());
+            // Optionally, provide feedback to the user or take alternate actions
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to send OTP email. Please try again later.',
+            ], 500);
+        }
+        
 
         // Send OTP via email
-        Mail::to("nagunurikaveri@gmail.com")->send(new SendOtpMail($otp));
+        // Mail::to($user->email)->send(new SendOtpMail($otp));
         return response()->json(['user' => $user,'message' => 'User created successfully.']);
     }
     public function update(Request $request): JsonResponse
@@ -115,8 +132,8 @@ class ManageUsersController extends BaseController
         // Handle the file upload
         if ($request->hasFile('image_name')) {
             $file = $request->file('image_name');
-            $filename = time() . '_' . $file->getClientOriginalName(); // Unique filename
-            $path = $file->storeAs('uploads', $filename, 'public'); // Store the file in the 'public/uploads' directory
+            $filename = time() . $file->getClientOriginalName(); // Unique filename
+            $path = $file->storeAs('', $filename, 'public'); // Store the file in the 'public/uploads' directory
         }
         $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
         date_default_timezone_set($currentTimezone);  // Set PHP's default timezone
@@ -145,15 +162,6 @@ class ManageUsersController extends BaseController
         }
 
         $user = CxsUser::where('id', $request->id)->update($input);
-        // $user = CxsUser::where('id', $id)->first();
-        // $otp = Str::random(6);  // Generate a 6-character random string
-        // $user->otp = $otp;
-        // $user->password = Hash::make($otp);
-        // $user->force_reset_flag = "Y";
-        // $user->save();
-
-        // // Send OTP via email
-        // Mail::to("nagunurikaveri@gmail.com")->send(new SendOtpMail($otp));
         return response()->json(['message' => 'User updated successfully.']);
     }
 
@@ -164,15 +172,32 @@ class ManageUsersController extends BaseController
         ]);
 
         $user = CxsUser::select("id", "company_id", "email", "full_name")->where('email', $request->email)->first();
+
         // Generate OTP
         $otp = Str::random(6);  // Generate a 6-character random string
-        $user->otp = $otp;
+        $user->OTP = $otp;
         $user->password = Hash::make($otp);
         $user->force_reset_flag = "Y";
         $user->save();
-
+        $link = env('UI_URL') . "auth/forgot-password/" . md5($user->id) . "/" . md5(time()) . "/";
+        $userDetails = ["id" => $user->id, "OTP" => $otp, "user_email" => $user['email'], "full_name" => $user['full_name'], 'link' =>$link];
+        // dd($userDetails);
         // Send OTP via email
-        Mail::to("nagunurikaveri@gmail.com")->send(new SendOtpMail($otp));
+        try {
+            Mail::to($userDetails['user_email'])->send(new SendOtpMail($userDetails));
+            // Optionally, log success or perform other actions
+            Log::info("OTP email sent successfully to ".$userDetails['user_email']);
+        } catch (\Exception $e) {
+            // Handle the error, log it, or notify the admin
+            Log::error("Failed to send OTP email to {$user->email}: " . $e->getMessage());
+            // Optionally, provide feedback to the user or take alternate actions
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to send OTP email. Please try again later.',
+            ], 500);
+        }
+        
+        // Mail::to($user->email)->send(new SendOtpMail($userDetails));
 
         return response()->json([
             'message' => 'OTP sent to your email address.',
@@ -188,10 +213,10 @@ class ManageUsersController extends BaseController
         // Handle the file upload
         if ($request->hasFile('file')) {
             $file = $request->file('file');
-            $filename = time() . '_' . $file->getClientOriginalName(); // Unique filename
-            $path = $file->storeAs('uploads', $filename, 'public'); // Store the file in the 'public/uploads' directory
+            $filename = time()  . $file->getClientOriginalName(); // Unique filename
+            $path = $request->file('file')->storeAs('', $filename, 'public');  // Store the file in the 'public/uploads' directory
             // return response()->json(['message' => 'File uploaded successfully'], 200);
-            return redirect()->back()->with('success', 'File uploaded successfully!');
+            return redirect()->back()->with('success', 'File uploaded successfully at path'.$path);
         }
 
         // return response()->json(['message' => 'No file uploaded'], 400);
@@ -199,17 +224,7 @@ class ManageUsersController extends BaseController
 
 
     }
-
-    public function formatDate($date)
-    {
-
-        // Clean up the date string by removing the textual timezone part
-        $cleanDateString = preg_replace('/\s*\(.*\)$/', '', $date);
-
-        $date = Carbon::parse($cleanDateString);  // Parse the date
-        $formattedDate = $date->format('Y-m-d H:i:s');  // Format the date
-        return $formattedDate;
-    }
+    
     public function getUserSubscriptionData(Request $request)
     {
         $user = CxsUser::find($request->id);
@@ -372,7 +387,6 @@ class ManageUsersController extends BaseController
                     ->where('plan_name', $plan_name)
                     ->where('plan_code', $plan_code)
                     ->first();
-
                 if ($manageLicense && $manageLicense->licenses_available == 0) {
                     $is_all_plan_available = false;
                     $unavailable_plan_arr[] = $plan_name;
@@ -442,7 +456,7 @@ class ManageUsersController extends BaseController
                         ->first();
                     if ($subscription) {
                         // Update existing record
-                        table('cxs_licensed_products_subscription')->where('user_id', $user_id)
+                        DB::table('cxs_licensed_products_subscription')->where('user_id', $user_id)
                             ->where('plan_name', $plan_name)
                             ->where('plan_code', $plan_code)
                             ->update($subscriptionData);
@@ -451,7 +465,7 @@ class ManageUsersController extends BaseController
                         $subscriptionData['created_timezone'] = $currTz;
                         $subscriptionData['created_by'] = $currentUser->email;
 
-                        $newSubscription = DB::table('cxs_licensed_products_subscription')->create($subscriptionData);
+                        $newSubscription = DB::table('cxs_licensed_products_subscription')->insert($subscriptionData);
                         // Check if User made request for this plan
                         $application = 'projects_flag';
                         if (
@@ -487,6 +501,7 @@ class ManageUsersController extends BaseController
         return response()->json(['success' => true, 'message' => $msg]);
 
     }
+    
 
     function updateLicenseRequestStatus($req_user_id, $status, $application)
     {
@@ -498,7 +513,7 @@ class ManageUsersController extends BaseController
 
         // Get the current timezone and current time
         $currTz = session('login_user_array.user_timezone', 'UTC');
-        $curTime = Carbon::now(new \DateTimeZone($currTz))->format('Y-m-d H:i:s');
+        $curTime = Carbon::now(new DateTimeZone($currTz))->format('Y-m-d H:i:s');
 
         /********************Update Status in License Request Table********************/
         $updateData = [
@@ -517,10 +532,49 @@ class ManageUsersController extends BaseController
         $user = CxsUser::select('full_name', 'user_email')->where('id', $req_user_id)->first();
 
         /*******************Send Email Notification to User*******************/
-        Mail::to("nagunurikaveri@gmail.com")->send(new LicenseRequestMail($user->full_name, $action));
+        Mail::to($user->email)->send(new LicenseRequestMail($user->full_name, $action));
 
     }
 
+    public function closeAccountRequest(Request $request)
+    {
+        $success = 0;
+        $message = "";
 
+        // Retrieve current user's information
+        $user = Auth::user(); // Assuming Laravel Auth is used
+        $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
+        date_default_timezone_set($currentTimezone);  // Set PHP's default timezone
+        // $currentTz = $user->user_timezone ?? config('app.timezone'); // Fallback to app default timezone
+        // $currentDateTime = now()->setTimezone($currentTz); // Current date-time with user timezone
 
+        $curTime = Carbon::now($currentTimezone);
+        $currTz = date_default_timezone_get();
+
+        // Check if the company has already requested closure
+        $company = Company::where('id', $user->company_id)->first();
+
+        if ($company && $company->is_close_request === 'Y') {
+            $message = "Company Account Close Request already sent.";
+        } else {
+            // Update company record with closure request details
+            $company->update([
+                'is_close_request' => 'Y',
+                'close_request_by_user_id' => $user->id,
+                'close_request_datetime' => $curTime,
+                'last_update_date' => $curTime,
+                'updated_timezone' => $currTz,
+                'last_updated_by' => $user->email ?? '',
+            ]);
+
+            $success = 1;
+            $message = "ATTENTION: Your account closure request has been received. A Coexsys representative will be in touch soon.";
+        }
+
+        // Return response as JSON
+        return response()->json([
+            'success' => $success === 1,
+            'message' => $message,
+        ]);
+    }
 }

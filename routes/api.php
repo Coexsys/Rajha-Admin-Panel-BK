@@ -10,6 +10,7 @@ use App\Http\Controllers\ZohoController;
 use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\TokenValidationController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\SubscriptionController;
 
 
 
@@ -32,9 +33,14 @@ Route::get('/welcome', function () {
     return "welcome";
 });
 Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/auth/login', [AuthController::class, 'login']);
+Route::post('/auth/login/verify-otp', [AuthController::class, 'verifyLoginOTP']);
+Route::post('/auth/login/resend-otp', [AuthController::class, 'resendOTP']);
+Route::post('/auth/check', [AuthController::class, 'checkAuth']);
 Route::post('/signup', [AuthController::class, 'signup']);
 Route::post('/send-otp', [AuthController::class, 'sendOtp']);
+Route::get('/check-user-status/{id}', [AuthController::class, 'checkUserStatus']);
+Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
 Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 Route::post('/api/logout',  [AuthController::class, 'logout']);
 Route::get('/validate-token', [TokenValidationController::class, 'validateToken']);
@@ -59,6 +65,7 @@ Route::middleware('auth:api')->group( function () {
     Route::post('manage_users/send-otp', [ManageUsersController::class, 'sendOtp']);
     Route::get('get_user_subscription_data/{id}',[ManageUsersController::class, 'getUserSubscriptionData']);
     Route::post('set_user_subscription_data',[ManageUsersController::class, 'updateUserSubscription']);
+    Route::post('send_company_close_account_request',[ManageUsersController::class, 'closeAccountRequest']);
 
 
     Route::get('holidays/{year?}', [HolidaysController::class, 'index']);
@@ -66,16 +73,17 @@ Route::middleware('auth:api')->group( function () {
     Route::post('holidays/edit/{id}', [HolidaysController::class, 'update']);
     Route::delete('holidays/delete/{id}', [HolidaysController::class, 'destroy']);
 
+    Route::post('/upgrade-subscription', [SubscriptionController::class, 'upgradeSubscription']);
+    Route::get('/hostedpage/{id}', [SubscriptionController::class, 'fetchHostedPageDetails']);
+    Route::post('/update-subscription-card', [SubscriptionController::class, 'updateSubscriptionCard']);
+
+
     Route::get('/licenses', [LicenseController::class, 'index']); // Get license details
     Route::get('/get-next-payment-details', [LicenseController::class, 'getNextPaymentDetails']); 
+    // Route::post('/update-subscription', [LicenseController::class, 'updateSubscriptionCard'])->name('update.subscription');
     Route::post('/buy_new_licenses',[LicenseController::class, 'buy']);
     Route::post('/remove_licenses',[LicenseController::class, 'remove']);
     Route::post('/get_subscription_plan_detials', [LicenseController::class, 'getSubscriptionDetails']);
-    Route::post('/subscription/update', [LicenseController::class, 'updateSubscription']);
-
-
-
-
 
     Route::get('support', [SupportController::class, 'index']);
     Route::post('support', [SupportController::class, 'save']);

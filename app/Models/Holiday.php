@@ -17,6 +17,17 @@ class Holiday extends Model
     protected $guarded = ['holiday_id'];
     protected $fillable = ['holiday_date','holiday_name','holiday_year', 'company_id', 'created_by', 'last_updated_by', 'creation_date', 'last_update_date', 'created_timezone', 'updated_timezone'];
     protected $appends = ['created_with_timezone', 'last_update_with_timezone'];
+    // Cast the holiday_date to a specific format when accessing it
+    protected $casts = [
+        'holiday_date' => 'date:Y-m-d',  // This will format the date as YYYY-MM-DD
+    ];
+
+    // Optional: If you need to modify the date when saving to database
+    public function setHolidayDateAttribute($value)
+    {
+        $this->attributes['holiday_date'] = Carbon::parse($value)->format('Y-m-d');
+    }
+
      // Accessor for created_at to format it as desired
      public function getCreatedWithTimezoneAttribute()
      {

@@ -17,6 +17,7 @@ use App\Mail\TechSupportMail;
 use Auth;
 use Illuminate\Support\Facades\Cookie;
 use Storage;
+use Log;
 
 class SupportController extends BaseController
 {
@@ -62,14 +63,16 @@ class SupportController extends BaseController
             return $this->sendError('Validation Error.', $validator->errors());
         }
 
-        $tech_support = Support::create($input);
-
-        // Send mail to tech support with a copy to the user
-        Mail::to('nagunurikaveri@gmail.com') // Tech support email
-            ->cc(Auth::user()->user_email)  // CC the user
-            ->send(new TechSupportMail(Auth::user()->full_name, $input['message'], $input['subject']));
-
-        return response()->json(['message' => 'tech_support created updated successfully.']);
+        // $tech_support = Support::create($input);
+        try {
+            Mail::to('cxs@coexsys.com')
+                ->cc(Auth::user()->user_email)
+                ->send(new TechSupportMail(Auth::user()->full_name, $input['message'], $input['subject']));
+            return response()->json(['success' => 'Email sent successfully']);
+        } catch (\Exception $e) {
+            Log::error('Mail sending failed: ' . $e->getMessage());
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
 
     }
 

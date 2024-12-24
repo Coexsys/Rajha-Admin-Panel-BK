@@ -22,7 +22,7 @@ class CxsUser extends Authenticatable implements JWTSubject {
 
 
     // Define fillable fields
-    protected $fillable = ['full_name','email','password','company_name','company_id','mfa_flag','message_center_flag','announcement_flag','user_timezone','attendance_type','is_try_buy', 'user_plan', 'login_source','force_reset_flag', 'user_status', 'user_role', 'user_type', 'image_name','company_id', 'created_by', 'last_updated_by', 'creation_date', 'last_update_date', 'created_timezone', 'updated_timezone', 'zoho_email'];
+    protected $fillable = ['full_name','email','password','company_name','company_id','mfa_flag','message_center_flag','announcement_flag','user_timezone','attendance_type','is_try_buy', 'user_plan', 'login_source','force_reset_flag', 'user_status', 'user_role', 'user_type', 'image_name','company_id', 'created_by', 'last_updated_by', 'creation_date', 'last_update_date', 'created_timezone', 'updated_timezone', 'zoho_email', 'OTP'];
 
     // Hide attributes like password from arrays
     protected $hidden = ['password'];
@@ -74,6 +74,4 @@ class CxsUser extends Authenticatable implements JWTSubject {
     {
         return $this->belongsTo(Company::class);
     }
-
-       
 }

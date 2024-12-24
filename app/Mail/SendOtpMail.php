@@ -16,11 +16,11 @@ class SendOtpMail extends Mailable
     /**
      * Create a new message instance.
      */
-    public $otp;
+    public $userDetails;
 
-    public function __construct($otp)
+    public function __construct($userDetails)
     {
-        $this->otp = $otp;
+        $this->userDetails = $userDetails;
     }
 
     /**
@@ -40,7 +40,7 @@ class SendOtpMail extends Mailable
     {
         return new Content(
             view: 'emails.send_otp',
-            with: ['otp'=> $this->otp],
+            with: ['userDetails'=> $this->userDetails],
         );
     }
 

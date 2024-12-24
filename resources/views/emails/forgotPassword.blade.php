@@ -10,7 +10,7 @@
             <div class="col-md-6">
                 <div id="logo" style="margin-bottom:25px;">
                     <a href="{{ url('/') }}">
-                        <img style="max-height: 44px;" src="http://localhost:3000/images/header_logo.png" alt="">
+                        <img style="height: 50px;width: 55%;margin-bottom: 20px;"  src="{{ env('UI_URL', 'http://localhost:3000') }}/images/header_logo.jpg" alt="">
                     </a>
                 </div>
             </div>
