@@ -63,12 +63,12 @@ class SupportController extends BaseController
             return $this->sendError('Validation Error.', $validator->errors());
         }
 
-        // $tech_support = Support::create($input);
+        $tech_support = Support::create($input);
         try {
-            Mail::to('cxs@coexsys.com')
+            Mail::to('service@coexsys.com')
                 ->cc(Auth::user()->user_email)
                 ->send(new TechSupportMail(Auth::user()->full_name, $input['message'], $input['subject']));
-            return response()->json(['success' => 'Email sent successfully']);
+            return response()->json(['record' => $tech_support,'message' => 'Email Sent successfully.']);
         } catch (\Exception $e) {
             Log::error('Mail sending failed: ' . $e->getMessage());
             return response()->json(['error' => $e->getMessage()], 500);

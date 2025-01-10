@@ -87,7 +87,7 @@ class AuthController extends Controller
                 "customer" => ["display_name" => $request->company_name, "company_name" => $request->company_name, "email" => $request->email],
                 "plan" => ["plan_code" => $request->plan],
                 "auto_collect" => false,
-                "trial_days"=> 14
+                "trial_days" => 14
             ];
             $accessToken = $this->zohoService->refreshAccessToken();
             /*************Create Subscription*************/
@@ -565,46 +565,19 @@ class AuthController extends Controller
         $companyDetails = Company::where('id', $user->company_id)->first()->toArray();
 
         try {
-            $zohoService = new ZohoService();
-            $accessToken = $zohoService->refreshAccessToken();
-            // Fetch subscription details
-            $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
-            $subscriptionId = $subscriptionDetails->subscription_id;
-            $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
-            $subscription = $subscription['subscription'];
-
-            if (!$subscription["status"] == "live") {
-                $user["is_trial"] = null;
+            if ($user->user_role === 'Admin') {
+                $this->checkAdminSubscription($user);
             } else {
-                // $subscriptionDetails = (array) $subscriptionDetails;
-
-                if ($subscription["status"] == "trial") {
-                    $user["is_trial"] = true;
-                    $user["trial_remaining_days"] = $subscriptionDetails['trial_remaining_days'];
-                    // $trialEndsAt = Carbon::parse($subscriptionDetails["trial_ends_at"], 'UTC')->setTimezone('America/Los_Angeles');
-                    // $currentDate = Carbon::now('America/Los_Angeles');
-
-                    // if ($currentDate->greaterThan($trialEndsAt)) {
-                    //     $user["trial_remaining_days"] = 0;
-                    // } else {
-                    //     $user["trial_remaining_days"] = $currentDate->diffInDays($trialEndsAt, false) + 1;
-                    // }
-                }else if($subscription["status"] == "trial_expired" || $subscription["status"] == "expired"){
-                    $user["is_trial"] = true;
-                    $user["trial_remaining_days"] = 0;
-                }
-                 else {
-                    $user["is_trial"] = false;
-                }
+                // Check Manage License for regular users
+                $this->checkUserLicense($user);
             }
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'An error occurred while fetching subscription details.',
+                'message' => 'An error occurred while fetching subscription or license details.',
                 'error' => $e->getMessage(),
             ], 500);
         }
-
         if (is_array($companyDetails) && isset($companyDetails['company_logo'])) {
             $user["company_logo"] = $companyDetails['company_logo'] !== "" ? $companyDetails['company_logo'] : null;
         } else {
@@ -687,6 +660,51 @@ class AuthController extends Controller
         ], 200);
     }
 
+    private function checkAdminSubscription($user)
+    {
+        $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+        if (!$subscriptionDetails) {
+            throw new \Exception('No subscription assigned. Please contact the site administrator.');
+        }
+        $subscriptionId = $subscriptionDetails->subscription_id;
+        $zohoService = new ZohoService();
+        $accessToken = $zohoService->refreshAccessToken();
+
+        $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
+        if (!isset($subscription['subscription']['status'])) {
+            throw new \Exception("Invalid subscription response: 'status' field is missing");
+        }
+        $subscription = $subscription['subscription'];
+        $status = $subscription['status'];
+        switch ($status) {
+            case 'live':
+                $user['is_trial'] = false;
+                $this->postUpdatesOnUpgradeSubscription($subscription, $user);
+                break;
+
+            case 'trial':
+                $user['is_trial'] = true;
+                $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
+                break;
+
+            case 'trial_expired':
+            case 'expired':
+                $user['is_trial'] = true;
+                $user['trial_remaining_days'] = 0;
+                break;
+
+            default:
+                $user['is_trial'] = false;
+        }
+    }
+
+    private function checkUserLicense($user)
+    {
+        $license = DB::table('cxs_licensed_products_subscription')->where('user_id', $user->id)->first();
+        if (!$license) {
+            throw new \Exception('No license assigned. Please contact the site administrator.');
+        }
+    }
 
     public function getOwners($user)
     {
@@ -711,13 +729,13 @@ class AuthController extends Controller
     }
     public function checkAuth(Request $request): JsonResponse
     {
-        $token = $request->header('Authorization');
+        // $token = $request->header('Authorization');
 
-        if ($token === null || trim($token) === '') {
-            return response()->json([
-                'authenticated' => false,
-            ], 200);
-        }
+        // if ($token === null || trim($token) === '') {
+        //     return response()->json([
+        //         'authenticated' => false,
+        //     ], 200);
+        // }
         $token = $request->header('Authorization');
 
         if ($token === null || trim($token) === '' || !str_starts_with($token, 'Bearer ')) {
@@ -760,38 +778,13 @@ class AuthController extends Controller
             $user["company_logo"] = null;
         }
         try {
-            $zohoService = new ZohoService();
-            $accessToken = $zohoService->refreshAccessToken();
-            // Fetch subscription details
-            $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
-            $subscriptionId = $subscriptionDetails->subscription_id;
-            $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
-            $subscription = $subscription['subscription'];
-
-            if (!$subscription["status"] == "live") {
-                $user["is_trial"] = null;
+            if ($user->user_role === 'Admin') {
+                $this->checkAdminSubscription($user);
             } else {
-                // $subscriptionDetails = (array) $subscriptionDetails;
-
-                if ($subscription["status"] == "trial") {
-                    $user["is_trial"] = true;
-                    $user["trial_remaining_days"] = $subscriptionDetails['trial_remaining_days'];
-                    // $trialEndsAt = Carbon::parse($subscriptionDetails["trial_ends_at"], 'UTC')->setTimezone('America/Los_Angeles');
-                    // $currentDate = Carbon::now('America/Los_Angeles');
-
-                    // if ($currentDate->greaterThan($trialEndsAt)) {
-                    //     $user["trial_remaining_days"] = 0;
-                    // } else {
-                    //     $user["trial_remaining_days"] = $currentDate->diffInDays($trialEndsAt, false) + 1;
-                    // }
-                }else if($subscription["status"] == "trial_expired" || $subscription["status"] == "expired"){
-                    $user["is_trial"] = true;
-                    $user["trial_remaining_days"] = 0;
-                }
-                 else {
-                    $user["is_trial"] = false;
-                }
+                // Check Manage License for regular users
+                $this->checkUserLicense($user);
             }
+
         } catch (\Exception $e) {
             // Return error response if something goes wrong
             return response()->json([
@@ -827,6 +820,68 @@ class AuthController extends Controller
             'projects' => $projects,
             'owners' => $owners
         ], 200);
+    }
+
+    public function postUpdatesOnUpgradeSubscription($subscriptionDetails, $user)
+    {
+        $userId = $user->id;
+        $companyId = $user->company_id;
+        $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
+        date_default_timezone_set($currentTimezone);  // Set PHP's default timezone
+        $curTime = Carbon::now($currentTimezone);
+        $currTz = date_default_timezone_get();
+        $companyName = DB::table('cxs_company')
+            ->where('id', $companyId)
+            ->value('company_name');
+        $license = DB::table('cxs_manage_licenses')->where('subscription_id', $subscriptionDetails['subscription_id'])->first();
+
+        if (!$license) {
+            $totalLicenses = $subscriptionDetails["plan"]["quantity"];
+            $licenseData = [
+                'user_id' => $userId,
+                'company_name' => $companyName,
+                'plan_name' => $subscriptionDetails["plan"]["name"],
+                'plan_code' => $subscriptionDetails["plan"]["plan_code"],
+                'plan_type' => $subscriptionDetails["interval_unit"],
+                'subscription_id' => $subscriptionDetails["subscription_id"],
+                'subscription_number' => $subscriptionDetails["subscription_number"],
+                'pgw_confirmation' => "",
+                'creditnote_id' => "",
+                'last_billing_at' => $subscriptionDetails["last_billing_at"],
+                'next_billing_at' => $subscriptionDetails["next_billing_at"],
+                'invoice_type' => "invoice",
+                'trx_number' => $subscriptionDetails["child_invoice_id"],
+                'total_licenses' => $subscriptionDetails["plan"]["quantity"],
+                'licenses_available' => $totalLicenses - 1,
+                'licenses_used' => 1,
+                'action_type' => 'upgrade',
+                'company_id' => $companyId,
+                'creation_date' => $curTime,
+                'created_by' => $user->email,
+                'created_timezone' => $currTz,
+                'last_update_date' => $curTime,
+                'updated_timezone' => $currTz,
+                'last_udpated_by' => $user->email,
+            ];
+            // Insert new subscription details into `cxs_manage_license`
+            DB::table('cxs_manage_licenses')->insert($licenseData);
+            // Update user details if needed
+            $user = CxsUser::where('id', $userId)->first();
+            if ($user) {
+                $user->update([
+                    'user_type' => "Buy",
+                    'is_try_buy' => 'Buy',
+                    'last_updated_by' => $user->email,
+                    'last_update_date' => $curTime,
+                    'updated_timezone' => $currTz,
+                ]);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Subscription synced successfully.',
+        ]);
     }
 
     /**
@@ -898,8 +953,6 @@ class AuthController extends Controller
         }
     }
 
-
-
     public function resetPassword(Request $request)
     {
         $request->validate([
@@ -928,6 +981,7 @@ class AuthController extends Controller
         }
 
     }
+
     public function getUserDetails()
     {
         $user = auth()->user();
@@ -975,7 +1029,6 @@ class AuthController extends Controller
 
         return response()->json($userData);
     }
-
 
     public function logout(Request $request)
     {

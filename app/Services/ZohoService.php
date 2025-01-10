@@ -23,9 +23,9 @@ class ZohoService
         try {
             $response = $this->client->post('https://accounts.zoho.com/oauth/v2/token', [
                 'form_params' => [
-                    'refresh_token' => '1000.301a102f2338df96259f1a12ad11cf0d.492360f62e70f01cfcf2ff2fcacec56d',
-                    'client_id' =>'1000.SK0XOXX3Z5UCL0ZOT251U6K3GE9RSD',
-                    'client_secret' => '5c26a736e1b881bbab40d0acac30060d0ae1348e92',
+                    'refresh_token' => env('ZOHO_REFRESH_TOKEN'),
+                    'client_id' => env('ZOHO_CLIENT_ID'),
+                    'client_secret' => env('ZOHO_CLIENT_SECRET'),
                     'grant_type' => 'refresh_token',
                 ]
             ]);
@@ -50,7 +50,7 @@ class ZohoService
                     'Authorization' => $token,
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
-                    'X-com-zoho-subscriptions-organizationid' => '861764384'
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
@@ -69,7 +69,7 @@ class ZohoService
                     'Authorization' => $token,
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
-                    'X-com-zoho-subscriptions-organizationid' => '861764384'
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
@@ -87,7 +87,7 @@ class ZohoService
                     'Authorization' => $token,
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
-                    'X-com-zoho-subscriptions-organizationid' => '861764384'
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
@@ -107,7 +107,7 @@ class ZohoService
                     'Authorization' => $token,
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
-                    'X-com-zoho-subscriptions-organizationid' => '861764384'
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
@@ -133,11 +133,12 @@ class ZohoService
                     'Authorization' => $token,
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
-                    'X-com-zoho-subscriptions-organizationid' => '861764384'
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
         } catch (RequestException $e) {
+            Log::error('Failed to generate hosted page'.$e->getMessage());
             // Handle the error
             return response()->json([
                 'error' => 'Failed to generate hosted page',
@@ -156,7 +157,7 @@ class ZohoService
                     'Authorization' => $token,
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
-                    'X-com-zoho-subscriptions-organizationid' => '861764384'
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
@@ -175,7 +176,7 @@ class ZohoService
                         'Authorization' => $token,
                         'Content-Type'  => 'application/json',
                         'Accept'        => 'application/json',
-                        'X-com-zoho-subscriptions-organizationid' => '861764384'
+                        'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                     ],
             ]);
         return json_decode($response->getBody(), true);
@@ -204,7 +205,7 @@ class ZohoService
                           'Authorization' => $token,
                           'Content-Type'  => 'application/json',
                           'Accept'        => 'application/json',
-                          'X-com-zoho-subscriptions-organizationid' => '861764384'
+                          'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                       ],
               ]);
           return json_decode($response->getBody(), true);
@@ -236,7 +237,7 @@ class ZohoService
                         'Authorization' => $token,
                         'Content-Type'  => 'application/json',
                         'Accept'        => 'application/json',
-                        'X-com-zoho-subscriptions-organizationid' => '861764384'
+                        'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                     ],
                 ]);
             return json_decode($response->getBody());
@@ -258,7 +259,7 @@ class ZohoService
                     'Authorization' => $token,
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
-                    'X-com-zoho-subscriptions-organizationid' => '861764384'
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
@@ -276,7 +277,7 @@ class ZohoService
                     'Authorization' => $token,
                     'Content-Type'  => 'application/json',
                     'Accept'        => 'application/json',
-                    'X-com-zoho-subscriptions-organizationid' => '861764384'
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
@@ -291,7 +292,7 @@ class ZohoService
            'Authorization' => $token,
             'Content-Type'  => 'application/json',
             'Accept'        => 'application/json',
-            'X-com-zoho-subscriptions-organizationid' => '861764384'
+            'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
         ];
 
         if ($actionType === "update") {
@@ -356,7 +357,7 @@ class ZohoService
     //        'Authorization' => $token,
     //         'Content-Type'  => 'application/json',
     //         'Accept'        => 'application/json',
-    //         'X-com-zoho-subscriptions-organizationid' => '861764384'
+    //         'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
     //     ];
     //     $data = [
     //         "subscription_id" => $subscriptionId,

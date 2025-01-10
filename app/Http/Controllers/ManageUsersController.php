@@ -59,7 +59,8 @@ class ManageUsersController extends BaseController
         $validator = Validator::make($input, [
             'full_name' => 'required',
             'email' => 'required',
-            'image_name' => 'required|file|mimes:jpg,jpeg,png|max:2048', // max size of 2MB, adjust as necessary
+            'image_name' => 'file|mimes:jpg,jpeg,png|max:2048', // max size of 2MB, adjust as necessary
+            'user_role' =>'required'
 
         ]);
         $path = "";
@@ -76,12 +77,14 @@ class ManageUsersController extends BaseController
         $currTz = date_default_timezone_get();
         $current_date = Carbon::now($currentTimezone);
         $current_date_time = $current_date->toDateTimeString();
+        $input['full_name'] = $request->full_name;
+        $input['email'] = $request->email;
         $input['creation_date'] = $current_date_time;
         $input['last_update_date'] = $current_date_time;
         $input['last_updated_by'] = Auth::user()->email;
         $input['image_name'] = $path;
         $input['created_by'] = Auth::user()->email;
-        $input['user_role'] = 'User';
+        $input['user_role'] = $request->user_role;
         $input['attendance_type'] = '';
         $input['force_reset_flag'] = "Y";
         $input['created_timezone'] = $currTz;
@@ -116,7 +119,7 @@ class ManageUsersController extends BaseController
         
 
         // Send OTP via email
-        // Mail::to($user->email)->send(new SendOtpMail($otp));
+        Mail::to($user->email)->send(new SendOtpMail($otp));
         return response()->json(['user' => $user,'message' => 'User created successfully.']);
     }
     public function update(Request $request): JsonResponse
@@ -152,6 +155,9 @@ class ManageUsersController extends BaseController
         }
         if (isset($request->email)) {
             $input['email'] = $request->email;
+        }
+        if (isset($request->user_role)) {
+            $input['user_role'] = $request->user_role;
         }
         $input['last_update_date'] = $current_date_time;
         $input['last_updated_by'] = Auth::user()->email;
@@ -382,10 +388,18 @@ class ManageUsersController extends BaseController
         if (count($check_user_plan_data) > 0) {
             // Check if licenses are available for the new plans
             foreach ($check_user_plan_data as $plan_data) {
-                [$plan_name, $plan_code] = explode(" ## ", $plan_data);
+                // Validate and split the plan data
+                if (strpos($plan_data, ' ## ') !== false) {
+                    [$plan_name, $plan_code] = explode(" ## ", $plan_data);
+                } else {
+                    $plan_name = $plan_data;
+                    $plan_code = null; // or assign a default value if required
+                }
                 $manageLicense = License::where('user_id', $currentUser->id)
                     ->where('plan_name', $plan_name)
-                    ->where('plan_code', $plan_code)
+                    ->when($plan_code, function ($query) use ($plan_code) {
+                        return $query->where('plan_code', $plan_code);
+                    })
                     ->first();
                 if ($manageLicense && $manageLicense->licenses_available == 0) {
                     $is_all_plan_available = false;
@@ -398,12 +412,9 @@ class ManageUsersController extends BaseController
                 $insArr = [
                     'account_status' => 'active',
                     'status_date' => $curTime,
+                    'projects_flag' => 'Y'
                 ];
 
-                foreach ($check_user_plan_data as $plan_data) {
-                    [$plan_name, $plan_code] = explode(" ## ", $plan_data);
-                    $insArr['projects_flag'] = 'Y';
-                }
                 DB::table('cxs_licensed_products')
                     ->where('user_id', $user_id)
                     ->update(array_merge($insArr, [
@@ -438,7 +449,13 @@ class ManageUsersController extends BaseController
                     ]);
                 }
                 foreach ($check_user_plan_data as $plan_data) {
-                    [$plan_name, $plan_code] = explode(' ## ', trim($plan_data));
+                      // Validate and split the plan data
+                if (strpos($plan_data, ' ## ') !== false) {
+                    [$plan_name, $plan_code] = explode(" ## ", $plan_data);
+                } else {
+                    $plan_name = $plan_data;
+                    $plan_code = null; // or assign a default value if required
+                }
 
                     $subscriptionData = [
                         'user_id' => $user_id,

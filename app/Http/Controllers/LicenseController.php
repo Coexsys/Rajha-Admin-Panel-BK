@@ -70,37 +70,37 @@ class LicenseController extends Controller
 
                 return array_values($plans); // Return as indexed array
             });
-            // If licenseData is empty, fetch from the cxs_licensed_products table
-            if ($licenseData->isEmpty()) {
-                $licenseData = DB::table('cxs_licensed_products')
-                    ->where('company_id', $company_id)
-                    ->where('user_id', $user->id)
-                    ->get()
-                    ->groupBy('interval_unit')
-                    ->map(function ($group) {
-                        $plans = [];
-                        foreach ($group as $product) {
-                            $planCode = $product->plan_code;
+            // // If licenseData is empty, fetch from the cxs_licensed_products table
+            // if ($licenseData->isEmpty()) {
+            //     $licenseData = DB::table('cxs_licensed_products')
+            //         ->where('company_id', $company_id)
+            //         ->where('user_id', $user->id)
+            //         ->get()
+            //         ->groupBy('interval_unit')
+            //         ->map(function ($group) {
+            //             $plans = [];
+            //             foreach ($group as $product) {
+            //                 $planCode = $product->plan_code;
 
-                            if (isset($plans[$planCode])) {
-                                $plans[$planCode]['total_licenses'] += 1;
-                                $plans[$planCode]['licenses_available'] += 1;
-                                $plans[$planCode]['licenses_used'] +=1;
-                            } else {
-                                $plans[$planCode] = [
-                                    'total_licenses' => 1,
-                                    'plan_name' => $product->plan_name,
-                                    'plan_code' => $product->plan_code,
-                                    'licenses_available' => 1,
-                                    'licenses_used' => 1,
-                                    'subscription_id' => $product->subscription_id
-                                ];
-                            }
-                        }
+            //                 if (isset($plans[$planCode])) {
+            //                     $plans[$planCode]['total_licenses'] += 1;
+            //                     $plans[$planCode]['licenses_available'] += 1;
+            //                     $plans[$planCode]['licenses_used'] +=1;
+            //                 } else {
+            //                     $plans[$planCode] = [
+            //                         'total_licenses' => 1,
+            //                         'plan_name' => $product->plan_name,
+            //                         'plan_code' => $product->plan_code,
+            //                         'licenses_available' => 1,
+            //                         'licenses_used' => 1,
+            //                         'subscription_id' => $product->subscription_id
+            //                     ];
+            //                 }
+            //             }
 
-                        return array_values($plans); // Return as indexed array
-                    });
-            }
+            //             return array_values($plans); // Return as indexed array
+            //         });
+            // }
 
 
         // Convert to JSON format or work with the array as needed
