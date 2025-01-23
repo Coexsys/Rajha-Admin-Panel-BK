@@ -19,11 +19,16 @@ use DB;
 use Log;
 use App\Models\License;
 use App\Models\Company;
-use Illuminate\Support\Facades\Cookie;
-use Storage;
+use App\Services\ZohoService;
+
 
 class ManageUsersController extends BaseController
 {
+    protected $zohoService;
+    public function __construct(ZohoService $zohoService)
+    {
+        $this->zohoService = $zohoService;
+    }
     /**
      * Display a listing of the resource.
      *
@@ -58,11 +63,15 @@ class ManageUsersController extends BaseController
 
         $validator = Validator::make($input, [
             'full_name' => 'required',
-            'email' => 'required',
+            'email' => 'required|string|email|max:255|unique:cxs_user',
             'image_name' => 'file|mimes:jpg,jpeg,png|max:2048', // max size of 2MB, adjust as necessary
-            'user_role' =>'required'
+            'user_role' => 'required',
+            'user_status' => 'required'
 
         ]);
+        if ($validator->fails()) {
+            return response()->json($validator->errors(), 422);
+        }
         $path = "";
 
         // Handle the file upload
@@ -85,6 +94,7 @@ class ManageUsersController extends BaseController
         $input['image_name'] = $path;
         $input['created_by'] = Auth::user()->email;
         $input['user_role'] = $request->user_role;
+        $input['user_status'] = $request->user_status;
         $input['attendance_type'] = '';
         $input['force_reset_flag'] = "Y";
         $input['created_timezone'] = $currTz;
@@ -100,13 +110,15 @@ class ManageUsersController extends BaseController
         $user->force_reset_flag = "Y";
         $user->save();
         $link = env('UI_URL') . "auth/forgot-password/" . md5($user->id) . "/" . md5(time()) . "/";
-        $userDetails = ["id" => $user->id, "OTP" => $otp, "user_email" => $user['email'], "full_name" => $user['full_name'], 'link' =>$link];
+        $userDetails = ["id" => $user->id, "OTP" => $otp, "user_email" => $user['email'], "full_name" => $user['full_name'], 'link' => $link];
         // dd($userDetails);
         // Send OTP via email
         try {
-            Mail::to($userDetails['user_email'])->send(new SendOtpMail($userDetails));
+            Mail::to($userDetails['user_email'])
+                ->cc('kaveri.nagunuri@coexsys.com')
+                ->send(new SendOtpMail($userDetails));
             // Optionally, log success or perform other actions
-            Log::info("OTP email sent successfully to ".$userDetails['user_email']);
+            Log::info("OTP email sent successfully to " . $userDetails['user_email']);
         } catch (\Exception $e) {
             // Handle the error, log it, or notify the admin
             Log::error("Failed to send OTP email to {$user->email}: " . $e->getMessage());
@@ -116,11 +128,8 @@ class ManageUsersController extends BaseController
                 'message' => 'Unable to send OTP email. Please try again later.',
             ], 500);
         }
-        
 
-        // Send OTP via email
-        Mail::to($user->email)->send(new SendOtpMail($otp));
-        return response()->json(['user' => $user,'message' => 'User created successfully.']);
+        return response()->json(['user' => $user, 'message' => 'User created successfully.']);
     }
     public function update(Request $request): JsonResponse
     {
@@ -144,7 +153,7 @@ class ManageUsersController extends BaseController
         $currTz = date_default_timezone_get();
         $current_date = Carbon::now($currentTimezone);
         $current_date_time = $current_date->toDateTimeString();
-        
+
         $request->creation_date = $current_date_time;
         $request->last_update_date = $current_date_time;
         if (isset($request->image_name)) {
@@ -159,6 +168,12 @@ class ManageUsersController extends BaseController
         if (isset($request->user_role)) {
             $input['user_role'] = $request->user_role;
         }
+        if (isset($request->user_status)) {
+            $input['user_status'] = $request->user_status;
+            if ($input['user_status'] == "Inactive") {
+                $this->removeUserSubscriptionOnInactive($request->id);
+            }
+        }
         $input['last_update_date'] = $current_date_time;
         $input['last_updated_by'] = Auth::user()->email;
         $input['updated_timezone'] = $currTz;
@@ -169,6 +184,25 @@ class ManageUsersController extends BaseController
 
         $user = CxsUser::where('id', $request->id)->update($input);
         return response()->json(['message' => 'User updated successfully.']);
+    }
+
+    public function removeUserSubscriptionOnInactive($userId)
+    {
+        $user = CxsUser::find($userId);
+        $companyId = $user->company_id;
+        // Get user's current subscription plans
+        $subscriptions = DB::table('cxs_licensed_products_subscription')->where('user_id', $userId)
+            ->where('company_id', $companyId)
+            ->get();
+        if ($subscriptions) {
+            $currentPlanNameArr = $subscriptions->pluck('plan_name')->toArray(); // Extract plan names
+            // Create a request object with required data
+            $request = new Request();
+            $request->merge(['userId' => $userId, 'currentPlanNames' => json_encode($currentPlanNameArr)]);
+            $this->deleteUserSubscription($request);
+
+        }
+
     }
 
     public function sendOtp(Request $request)
@@ -186,13 +220,15 @@ class ManageUsersController extends BaseController
         $user->force_reset_flag = "Y";
         $user->save();
         $link = env('UI_URL') . "auth/forgot-password/" . md5($user->id) . "/" . md5(time()) . "/";
-        $userDetails = ["id" => $user->id, "OTP" => $otp, "user_email" => $user['email'], "full_name" => $user['full_name'], 'link' =>$link];
+        $userDetails = ["id" => $user->id, "OTP" => $otp, "user_email" => $user['email'], "full_name" => $user['full_name'], 'link' => $link];
         // dd($userDetails);
         // Send OTP via email
         try {
-            Mail::to($userDetails['user_email'])->send(new SendOtpMail($userDetails));
+            Mail::to($userDetails['user_email'])
+                ->cc('kaveri.nagunuri@coexsys.com')
+                ->send(new SendOtpMail($userDetails));
             // Optionally, log success or perform other actions
-            Log::info("OTP email sent successfully to ".$userDetails['user_email']);
+            Log::info("OTP email sent successfully to " . $userDetails['user_email']);
         } catch (\Exception $e) {
             // Handle the error, log it, or notify the admin
             Log::error("Failed to send OTP email to {$user->email}: " . $e->getMessage());
@@ -202,9 +238,6 @@ class ManageUsersController extends BaseController
                 'message' => 'Unable to send OTP email. Please try again later.',
             ], 500);
         }
-        
-        // Mail::to($user->email)->send(new SendOtpMail($userDetails));
-
         return response()->json([
             'message' => 'OTP sent to your email address.',
         ]);
@@ -219,10 +252,10 @@ class ManageUsersController extends BaseController
         // Handle the file upload
         if ($request->hasFile('file')) {
             $file = $request->file('file');
-            $filename = time()  . $file->getClientOriginalName(); // Unique filename
+            $filename = time() . $file->getClientOriginalName(); // Unique filename
             $path = $request->file('file')->storeAs('', $filename, 'public');  // Store the file in the 'public/uploads' directory
             // return response()->json(['message' => 'File uploaded successfully'], 200);
-            return redirect()->back()->with('success', 'File uploaded successfully at path'.$path);
+            return redirect()->back()->with('success', 'File uploaded successfully at path' . $path);
         }
 
         // return response()->json(['message' => 'No file uploaded'], 400);
@@ -230,7 +263,7 @@ class ManageUsersController extends BaseController
 
 
     }
-    
+
     public function getUserSubscriptionData(Request $request)
     {
         $user = CxsUser::find($request->id);
@@ -291,7 +324,7 @@ class ManageUsersController extends BaseController
         // Query to get the licenses for the logged-in user and company
         $licenses = License::orderBy('next_billing_at', 'DESC')
             ->where('company_id', $companyId)
-            ->where('user_id', $user->id)
+            // ->where('user_id', $user->id)
             ->get();
 
 
@@ -309,23 +342,60 @@ class ManageUsersController extends BaseController
         return $plan_data_arr;
     }
 
-    function updateUserSubscription(Request $request)
+
+    public function updateUserSubscription(Request $request)
     {
-        $user_id = $request->userId;
-        $check_user_plan_data = json_decode($request->currentPlanNames, true);
-        $succ = 0;
-        $msg = "";
-
-        // Get current user info
         $currentUser = Auth::user();
-        $currTz = $currentUser->user_timezone;
-        $curTime = Carbon::now($currTz);
+        $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
+        $currentTime = Carbon::now($currentTimezone);
+        try {
+            DB::beginTransaction();
 
-        $is_all_plan_available = true;
-        $unavailable_plan_arr = [];
+            $userId = $request->userId;
+            $newPlanNames = json_decode($request->currentPlanNames, true) ?? [];
 
-        // Set flags to N before update
-        DB::table('cxs_licensed_products')->where('user_id', $user_id)
+            // Reset user's licensed products
+            $this->resetUserLicenses($userId, $currentTime, $currentTimezone, $currentUser);
+
+            // Get current plan data
+            $currentPlans = $this->getCurrentPlans($userId, $currentUser);
+
+            // Handle unsubscriptions
+            $unsubscribedPlans = $this->getUnsubscribedPlans($currentPlans, $newPlanNames);
+            $this->processUnsubscriptions($userId, $unsubscribedPlans);
+
+            // Handle new subscriptions
+            if (!empty($newPlanNames)) {
+                $unavailablePlans = $this->validateLicenseAvailability($newPlanNames, $currentUser);
+
+                if (!empty($unavailablePlans)) {
+                    DB::rollBack();
+                    return $this->errorResponse($unavailablePlans);
+                }
+
+                $this->activateUserLicenses($userId, $currentTime, $currentUser, $currentTimezone);
+                $this->processNewSubscriptions($userId, $newPlanNames, $currentTime, $currentUser, $currentTimezone);
+            }
+
+            DB::commit();
+            return response()->json([
+                'success' => true,
+                'message' => 'New plan is subscribed to user'
+            ]);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Error updating subscription: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    private function resetUserLicenses($userId, $currentTime, $currentTimezone, $currentUser)
+    {
+        DB::table('cxs_licensed_products')
+            ->where('user_id', $userId)
             ->update([
                 'plan_name' => '',
                 'plan_code' => '',
@@ -336,189 +406,285 @@ class ManageUsersController extends BaseController
                 'projects_flag' => 'N',
                 'expense_flag' => 'N',
                 'invoicing_flag' => 'N',
-                'last_update_date' => $curTime,
-                'updated_timezone' => $currTz,
+                'last_update_date' => $currentTime,
+                'updated_timezone' => $currentTimezone,
                 'last_udpated_by' => $currentUser->email,
             ]);
+    }
 
-        // Get current plan data
-        $current_plan_data_arr = DB::table('cxs_licensed_products_subscription')->where('user_id', $user_id)
+    private function getCurrentPlans($userId, $currentUser)
+    {
+        return DB::table('cxs_licensed_products_subscription')
+            ->where('user_id', $userId)
             ->where('company_id', $currentUser->company_id)
             ->get()
             ->map(function ($row) {
                 return $row->plan_name . ' ## ' . $row->plan_code;
-            })->toArray();
+            })
+            ->toArray();
+    }
 
-        // Determine unsubscribed plans
-        $unsubscribe_plan_data_arr = count($check_user_plan_data) > 0
-            ? array_diff($current_plan_data_arr, $check_user_plan_data)
-            : $current_plan_data_arr;
+    private function getUnsubscribedPlans($currentPlans, $newPlans)
+    {
+        return !empty($newPlans) ? array_diff($currentPlans, $newPlans) : $currentPlans;
+    }
 
-        // Delete entries in License Product Subscription
-        if (count($unsubscribe_plan_data_arr) > 0) {
+    private function processUnsubscriptions($userId, $unsubscribedPlans)
+    {
+        foreach ($unsubscribedPlans as $planData) {
+            [$planName, $planCode] = explode(' ## ', trim($planData));
 
-            foreach ($unsubscribe_plan_data_arr as $plan_data) {
-                [$plan_name, $plan_code] = explode(' ## ', trim($plan_data));
+            // Remove subscription
+            DB::table('cxs_licensed_products_subscription')
+                ->where('user_id', $userId)
+                ->where('plan_name', $planName)
+                ->where('plan_code', $planCode)
+                ->delete();
 
-                DB::table('cxs_licensed_products_subscription')
-                    ->where('user_id', $user_id)
-                    ->where('plan_name', $plan_name)
-                    ->where('plan_code', $plan_code)
-                    ->delete();
-
-                // Update license quantity in cxs_manage_licenses
-                $manageLicense = DB::table('cxs_manage_licenses')
-                    ->where('user_id', $currentUser->id)
-                    ->where('plan_name', $plan_name)
-                    ->where('plan_code', $plan_code)
-                    ->first();
-
-                if ($manageLicense) {
-                    $manageLicense->licenses_available += 1;
-                    $manageLicense->licenses_used -= 1;
-                    $manageLicense->last_update_date = $curTime;
-                    $manageLicense->updated_timezone = $currTz;
-                    $manageLicense->last_udpated_by = $currentUser->email;
-                    $manageLicense->save();
-                }
-            }
-
+            // Update license counts
+            $this->updateLicenseCount($planName, $planCode, 1, -1);
         }
+    }
 
-        if (count($check_user_plan_data) > 0) {
-            // Check if licenses are available for the new plans
-            foreach ($check_user_plan_data as $plan_data) {
-                // Validate and split the plan data
-                if (strpos($plan_data, ' ## ') !== false) {
-                    [$plan_name, $plan_code] = explode(" ## ", $plan_data);
-                } else {
-                    $plan_name = $plan_data;
-                    $plan_code = null; // or assign a default value if required
-                }
-                $manageLicense = License::where('user_id', $currentUser->id)
-                    ->where('plan_name', $plan_name)
-                    ->when($plan_code, function ($query) use ($plan_code) {
-                        return $query->where('plan_code', $plan_code);
-                    })
-                    ->first();
-                if ($manageLicense && $manageLicense->licenses_available == 0) {
-                    $is_all_plan_available = false;
-                    $unavailable_plan_arr[] = $plan_name;
-                }
+    private function validateLicenseAvailability($planNames, $currentUser)
+    {
+        $unavailablePlans = [];
+        foreach ($planNames as $planData) {
+            [$planName, $planCode] = $this->parsePlanData($planData);
+
+            $license = DB::table('cxs_manage_licenses')
+                ->where('user_id', $currentUser->id)
+                ->where('plan_name', $planName)
+                ->when($planCode, function ($query) use ($planCode) {
+                    return $query->where('plan_code', $planCode);
+                })
+                ->first();
+
+            if ($license && $license->licenses_available == 0) {
+                $unavailablePlans[] = $planName;
             }
+        }
+        return $unavailablePlans;
+    }
 
-            if ($is_all_plan_available) {
-                // Update licensed products and set relevant flags
-                $insArr = [
-                    'account_status' => 'active',
-                    'status_date' => $curTime,
-                    'projects_flag' => 'Y'
-                ];
+    private function activateUserLicenses($userId, $currentTime, $currentUser, $currentTimezone)
+    {
+        DB::table('cxs_licensed_products')
+            ->where('user_id', $userId)
+            ->update([
+                'account_status' => 'active',
+                'status_date' => $currentTime,
+                'projects_flag' => 'Y',
+                'company_id' => $currentUser->company_id,
+                'last_udpated_by' => $currentUser->email,
+                'last_update_date' => $currentTime,
+                'updated_timezone' => $currentTimezone,
+            ]);
+    }
 
-                DB::table('cxs_licensed_products')
-                    ->where('user_id', $user_id)
-                    ->update(array_merge($insArr, [
-                        'company_id' => $currentUser->company_id,
-                        'last_udpated_by' => $currentUser->email,
-                        'last_update_date' => $curTime,
-                        'updated_timezone' => $currTz,
-                    ]));
+    private function processNewSubscriptions($userId, $newPlans, $currentTime, $currentUser, $currentTimezone)
+    {
+        foreach ($newPlans as $planData) {
+            [$planName, $planCode] = $this->parsePlanData($planData);
 
-                // Fetch the license data
-                $license = License::where('user_id', Auth::user()->id)
-                    ->where('plan_name', $plan_name)
-                    ->where('plan_code', $plan_code)
-                    ->first();
+            $subscriptionData = [
+                'user_id' => $userId,
+                'plan_name' => $planName,
+                'plan_code' => $planCode,
+                'company_id' => $currentUser->company_id,
+                'last_udpated_by' => $currentUser->email,
+                'last_update_date' => $currentTime,
+                'updated_timezone' => $currentTimezone,
+            ];
 
-                if ($license) {
-                    $existing_total_licenses = $license->total_licenses;
-                    $existing_licenses_available = $license->licenses_available;
-                    $existing_licenses_used = $license->licenses_used;
+            $this->upsertSubscription($userId, $planName, $planCode, $subscriptionData, $currentUser, $currentTime, $currentTimezone);
+            $this->updateLicenseCount($planName, $planCode, -1, 1, $currentUser, $currentTime, $currentTimezone);
+            $this->handleLicenseRequest($userId, 'projects_flag');
+        }
+    }
 
-                    // Update license count
-                    $new_licenses_available = $existing_licenses_available - 1;
-                    $new_licenses_used = $existing_licenses_used + 1;
+    private function parsePlanData($planData)
+    {
+        return strpos($planData, ' ## ') !== false
+            ? explode(" ## ", $planData)
+            : [$planData, null];
+    }
 
-                    // Update the license record
-                    License::where('user_id', Auth::user()->id)->update([
-                        'licenses_available' => $new_licenses_available,
-                        'licenses_used' => $new_licenses_used,
-                        'last_update_date' => $curTime,
-                        'updated_timezone' => $currTz,
-                        'last_udpated_by' => Auth::user()->email,
-                    ]);
-                }
-                foreach ($check_user_plan_data as $plan_data) {
-                      // Validate and split the plan data
-                if (strpos($plan_data, ' ## ') !== false) {
-                    [$plan_name, $plan_code] = explode(" ## ", $plan_data);
-                } else {
-                    $plan_name = $plan_data;
-                    $plan_code = null; // or assign a default value if required
-                }
+    private function updateLicenseCount($planName, $planCode, $availableDelta, $usedDelta, $currentUser, $currentTime, $currentTimezone)
+    {
+        DB::table('cxs_manage_licenses')
+            // ->where('user_id', $currentUser->id)
+            ->where('plan_name', $planName)
+            ->when($planCode, function ($query) use ($planCode) {
+                return $query->where('plan_code', $planCode);
+            })
+            ->update([
+                'licenses_available' => DB::raw("licenses_available + $availableDelta"),
+                'licenses_used' => DB::raw("licenses_used + $usedDelta"),
+                'last_udpated_by' => $currentUser->email,
+                'last_update_date' => $currentTime,
+                'updated_timezone' => $currentTimezone,
+            ]);
+    }
 
-                    $subscriptionData = [
-                        'user_id' => $user_id,
-                        'plan_name' => $plan_name,
-                        'plan_code' => $plan_code,
-                        'company_id' => $currentUser->company_id,
-                        'last_udpated_by' => $currentUser->email,
-                        'last_update_date' => $curTime,
-                        'updated_timezone' => $currTz,
-                    ];
-                    // Check if record exists
-                    $subscription = DB::table('cxs_licensed_products_subscription')->where('user_id', $user_id)
-                        ->where('plan_name', $plan_name)
-                        ->where('plan_code', $plan_code)
-                        ->first();
-                    if ($subscription) {
-                        // Update existing record
-                        DB::table('cxs_licensed_products_subscription')->where('user_id', $user_id)
+    private function upsertSubscription($userId, $planName, $planCode, $data, $currentUser, $currentTime, $currentTimezone)
+    {
+        $subscription = DB::table('cxs_licensed_products_subscription')
+            ->where('user_id', $userId)
+            ->where('plan_name', $planName)
+            ->where('plan_code', $planCode)
+            ->first();
+
+        if ($subscription) {
+            DB::table('cxs_licensed_products_subscription')
+                ->where('user_id', $userId)
+                ->where('plan_name', $planName)
+                ->where('plan_code', $planCode)
+                ->update($data);
+        } else {
+            $data['creation_date'] = $currentTime;
+            $data['created_timezone'] = $currentTimezone;
+            $data['created_by'] = $currentUser->email;
+            DB::table('cxs_licensed_products_subscription')->insert($data);
+        }
+    }
+
+    private function handleLicenseRequest($userId, $application)
+    {
+        $pendingRequest = DB::table('cxs_license_requests')
+            ->where('requestor_user_id', $userId)
+            ->where('status', 'SENT')
+            ->where('application_requested', $application)
+            ->exists();
+
+        if ($pendingRequest) {
+            DB::table('cxs_license_requests')
+                ->where('requestor_user_id', $userId)
+                ->where('status', 'SENT')
+                ->where('application_requested', $application)
+                ->update(['status' => 'APPROVED']);
+        }
+    }
+
+    private function errorResponse($unavailablePlans)
+    {
+        $planList = implode(", ", $unavailablePlans);
+        $verb = count($unavailablePlans) > 1 ? "are" : "is";
+        return response()->json([
+            'success' => false,
+            'message' => "Error! '{$planList}' {$verb} not available. Please purchase new license to assign it to user."
+        ]);
+    }
+
+    public function deleteUserSubscription(Request $request)
+    {
+        try {
+            $user_id = $request->userId;
+            $user = CxsUser::find($user_id);
+            $companyId = $user->company_id;
+            $check_user_plan_data = json_decode($request->currentPlanNames, true);
+
+            // Get current user info
+            $currentUser = Auth::user();
+            $currentTimezone = 'America/Los_Angeles';  // Set the desired timezone
+            date_default_timezone_set($currentTimezone);  // Set PHP's default timezone
+
+            $currTz = date_default_timezone_get();
+            // $currTz = $currentUser->user_timezone;
+            $curTime = Carbon::now($currTz);
+
+            // Get current plan data
+            $current_plan_data_arr = DB::table('cxs_licensed_products_subscription')
+                ->where('user_id', $user_id)
+                ->where('company_id', $companyId)
+                ->get()
+                ->map(function ($row) {
+                    return $row->plan_name . ' ## ' . $row->plan_code;
+                })->toArray();
+
+            // Determine plans to be removed
+            // $plans_to_remove = count($check_user_plan_data) > 0
+            //     ? array_diff($current_plan_data_arr, $check_user_plan_data)
+            //     : $current_plan_data_arr;
+            //     dd($plans_to_remove);
+
+            // Process license deletions
+            if (count($current_plan_data_arr) > 0) {
+                DB::beginTransaction();
+                try {
+                    foreach ($current_plan_data_arr as $plan_data) {
+                        [$plan_name, $plan_code] = explode(' ## ', trim($plan_data));
+
+                        // Delete from licensed products subscription
+                        DB::table('cxs_licensed_products_subscription')
+                            ->where('user_id', $user_id)
                             ->where('plan_name', $plan_name)
                             ->where('plan_code', $plan_code)
-                            ->update($subscriptionData);
-                    } else {
-                        $subscriptionData['creation_date'] = $curTime;
-                        $subscriptionData['created_timezone'] = $currTz;
-                        $subscriptionData['created_by'] = $currentUser->email;
+                            ->delete();
 
-                        $newSubscription = DB::table('cxs_licensed_products_subscription')->insert($subscriptionData);
-                        // Check if User made request for this plan
-                        $application = 'projects_flag';
-                        if (
-                            DB::table('cxs_license_requests')->where('requestor_user_id', $user_id)
-                                ->where('status', 'SENT')
-                                ->exists()
-                        ) {
-                            if (
-                                DB::table('cxs_license_requests')->where('requestor_user_id', $user_id)
-                                    ->where('status', 'SENT')
-                                    ->where('application_requested', $application)
-                                    ->exists()
-                            ) {
-                                // Update the license request status
-                                $this->updateLicenseRequestStatus($user_id, 'APPROVED', $application);
-                            }
+                        // Update license count in manage licenses
+                        $license = DB::table('cxs_manage_licenses')
+                            // ->where('user_id', $currentUser->id)
+                            ->where('plan_name', $plan_name)
+                            ->where('plan_code', $plan_code)
+                            ->first();
+
+                        if ($license) {
+                            DB::table('cxs_manage_licenses')
+                                // ->where('user_id', $currentUser->id)
+                                ->where('plan_name', $plan_name)
+                                ->where('plan_code', $plan_code)
+                                ->update([
+                                    'licenses_available' => DB::raw('licenses_available + 1'),
+                                    'licenses_used' => DB::raw('licenses_used - 1'),
+                                    'last_update_date' => $curTime,
+                                    'updated_timezone' => $currTz,
+                                    'last_udpated_by' => $currentUser->email
+                                ]);
                         }
+
+                        // Update user's licensed products flags
+                        DB::table('cxs_licensed_products')
+                            ->where('user_id', $user_id)
+                            ->update([
+                                'plan_name' => '',
+                                'plan_code' => '',
+                                'projects_flag' => 'N',
+                                'last_update_date' => $curTime,
+                                'updated_timezone' => $currTz,
+                                'last_udpated_by' => $currentUser->email
+                            ]);
                     }
+
+                    DB::commit();
+                    return response()->json([
+                        'success' => true,
+                        'message' => 'License successfully removed from user'
+                    ]);
+
+                } catch (\Exception $e) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Error removing license: ' . $e->getMessage()
+                    ], 500);
                 }
             }
+
+            // If no plans were removed but the request completed
+            return response()->json([
+                'success' => true,
+                'message' => 'No licenses were removed'
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Error processing request: ' . $e->getMessage()
+            ], 500);
         }
-
-        if (!$is_all_plan_available) {
-            $msg = implode(", ", $unavailable_plan_arr);
-            $a = count($unavailable_plan_arr) > 1 ? "are" : "is";
-            $msg = "Error! '" . $msg . "' $a not available. Please purchase new license to assign it to user.";
-        } else {
-            $succ = 1;
-            $msg = "New plan is subscribed to user ";
-        }
-
-        // return ['succ' => $succ, 'msg' => $msg];
-        return response()->json(['success' => true, 'message' => $msg]);
-
     }
-    
+
 
     function updateLicenseRequestStatus($req_user_id, $status, $application)
     {
@@ -595,3 +761,215 @@ class ManageUsersController extends BaseController
         ]);
     }
 }
+
+
+// function updateUserSubscription(Request $request)
+// {
+//     $user_id = $request->userId;
+//     $check_user_plan_data = json_decode($request->currentPlanNames, true);
+//     $succ = 0;
+//     $msg = "";
+
+//     // Get current user info
+//     $currentUser = Auth::user();
+//     $currTz = $currentUser->user_timezone;
+//     $curTime = Carbon::now($currTz);
+
+//     $is_all_plan_available = true;
+//     $unavailable_plan_arr = [];
+
+//     // Set flags to N before update
+//     DB::table('cxs_licensed_products')->where('user_id', $user_id)
+//         ->update([
+//             'plan_name' => '',
+//             'plan_code' => '',
+//             'account_status' => 'inactive',
+//             'attendance_flag' => 'N',
+//             'issue_tracking_flag' => 'N',
+//             'timekeeping_flag' => 'N',
+//             'projects_flag' => 'N',
+//             'expense_flag' => 'N',
+//             'invoicing_flag' => 'N',
+//             'last_update_date' => $curTime,
+//             'updated_timezone' => $currTz,
+//             'last_udpated_by' => $currentUser->email,
+//         ]);
+
+//     // Get current plan data
+//     $current_plan_data_arr = DB::table('cxs_licensed_products_subscription')->where('user_id', $user_id)
+//         ->where('company_id', $currentUser->company_id)
+//         ->get()
+//         ->map(function ($row) {
+//             return $row->plan_name . ' ## ' . $row->plan_code;
+//         })->toArray();
+//         dd($current_plan_data_arr);
+
+//     // Determine unsubscribed plans
+//     $unsubscribe_plan_data_arr = count($check_user_plan_data) > 0
+//         ? array_diff($current_plan_data_arr, $check_user_plan_data)
+//         : $current_plan_data_arr;
+
+//     // Delete entries in License Product Subscription
+//     if (count($unsubscribe_plan_data_arr) > 0) {
+
+//         foreach ($unsubscribe_plan_data_arr as $plan_data) {
+//             [$plan_name, $plan_code] = explode(' ## ', trim($plan_data));
+
+//             DB::table('cxs_licensed_products_subscription')
+//                 ->where('user_id', $user_id)
+//                 ->where('plan_name', $plan_name)
+//                 ->where('plan_code', $plan_code)
+//                 ->delete();
+
+//             // Update license quantity in cxs_manage_licenses
+//             $manageLicense = DB::table('cxs_manage_licenses')
+//                 ->where('user_id', $currentUser->id)
+//                 ->where('plan_name', $plan_name)
+//                 ->where('plan_code', $plan_code)
+//                 ->first();
+
+//             if ($manageLicense) {
+//                 $manageLicense->licenses_available = $manageLicense->licenses_available + 1;
+//                 $manageLicense->licenses_used =  $manageLicense->licenses_used  - 1;
+//                 $manageLicense->last_update_date = $curTime;
+//                 $manageLicense->updated_timezone = $currTz;
+//                 $manageLicense->last_udpated_by = $currentUser->email;
+//                 $manageLicense->save();
+//             }
+//         }
+
+//     }
+
+//     if (count($check_user_plan_data) > 0) {
+//         // Check if licenses are available for the new plans
+//         foreach ($check_user_plan_data as $plan_data) {
+//             // Validate and split the plan data
+//             if (strpos($plan_data, ' ## ') !== false) {
+//                 [$plan_name, $plan_code] = explode(" ## ", $plan_data);
+//             } else {
+//                 $plan_name = $plan_data;
+//                 $plan_code = null; // or assign a default value if required
+//             }
+//             $manageLicense = License::where('user_id', $currentUser->id)
+//                 ->where('plan_name', $plan_name)
+//                 ->when($plan_code, function ($query) use ($plan_code) {
+//                     return $query->where('plan_code', $plan_code);
+//                 })
+//                 ->first();
+//             if ($manageLicense && $manageLicense->licenses_available == 0) {
+//                 $is_all_plan_available = false;
+//                 $unavailable_plan_arr[] = $plan_name;
+//             }
+//         }
+
+//         if ($is_all_plan_available) {
+//             // Update licensed products and set relevant flags
+//             $insArr = [
+//                 'account_status' => 'active',
+//                 'status_date' => $curTime,
+//                 'projects_flag' => 'Y'
+//             ];
+
+//             DB::table('cxs_licensed_products')
+//                 ->where('user_id', $user_id)
+//                 ->update(array_merge($insArr, [
+//                     'company_id' => $currentUser->company_id,
+//                     'last_udpated_by' => $currentUser->email,
+//                     'last_update_date' => $curTime,
+//                     'updated_timezone' => $currTz,
+//                 ]));
+
+//             // Fetch the license data
+//             $license = License::where('user_id', Auth::user()->id)
+//                 ->where('plan_name', $plan_name)
+//                 ->where('plan_code', $plan_code)
+//                 ->first();
+
+//             if ($license) {
+//                 $existing_total_licenses = $license->total_licenses;
+//                 $existing_licenses_available = $license->licenses_available;
+//                 $existing_licenses_used = $license->licenses_used;
+
+//                 // Update license count
+//                 $new_licenses_available = $existing_licenses_available - 1;
+//                 $new_licenses_used = $existing_licenses_used + 1;
+
+//                 // Update the license record
+//                 License::where('user_id', Auth::user()->id)->update([
+//                     'licenses_available' => $new_licenses_available,
+//                     'licenses_used' => $new_licenses_used,
+//                     'last_update_date' => $curTime,
+//                     'updated_timezone' => $currTz,
+//                     'last_udpated_by' => Auth::user()->email,
+//                 ]);
+//             }
+//             foreach ($check_user_plan_data as $plan_data) {
+//                   // Validate and split the plan data
+//             if (strpos($plan_data, ' ## ') !== false) {
+//                 [$plan_name, $plan_code] = explode(" ## ", $plan_data);
+//             } else {
+//                 $plan_name = $plan_data;
+//                 $plan_code = null; // or assign a default value if required
+//             }
+
+//                 $subscriptionData = [
+//                     'user_id' => $user_id,
+//                     'plan_name' => $plan_name,
+//                     'plan_code' => $plan_code,
+//                     'company_id' => $currentUser->company_id,
+//                     'last_udpated_by' => $currentUser->email,
+//                     'last_update_date' => $curTime,
+//                     'updated_timezone' => $currTz,
+//                 ];
+//                 // Check if record exists
+//                 $subscription = DB::table('cxs_licensed_products_subscription')->where('user_id', $user_id)
+//                     ->where('plan_name', $plan_name)
+//                     ->where('plan_code', $plan_code)
+//                     ->first();
+//                 if ($subscription) {
+//                     // Update existing record
+//                     DB::table('cxs_licensed_products_subscription')->where('user_id', $user_id)
+//                         ->where('plan_name', $plan_name)
+//                         ->where('plan_code', $plan_code)
+//                         ->update($subscriptionData);
+//                 } else {
+//                     $subscriptionData['creation_date'] = $curTime;
+//                     $subscriptionData['created_timezone'] = $currTz;
+//                     $subscriptionData['created_by'] = $currentUser->email;
+
+//                     $newSubscription = DB::table('cxs_licensed_products_subscription')->insert($subscriptionData);
+//                     // Check if User made request for this plan
+//                     $application = 'projects_flag';
+//                     if (
+//                         DB::table('cxs_license_requests')->where('requestor_user_id', $user_id)
+//                             ->where('status', 'SENT')
+//                             ->exists()
+//                     ) {
+//                         if (
+//                             DB::table('cxs_license_requests')->where('requestor_user_id', $user_id)
+//                                 ->where('status', 'SENT')
+//                                 ->where('application_requested', $application)
+//                                 ->exists()
+//                         ) {
+//                             // Update the license request status
+//                             $this->updateLicenseRequestStatus($user_id, 'APPROVED', $application);
+//                         }
+//                     }
+//                 }
+//             }
+//         }
+//     }
+
+//     if (!$is_all_plan_available) {
+//         $msg = implode(", ", $unavailable_plan_arr);
+//         $a = count($unavailable_plan_arr) > 1 ? "are" : "is";
+//         $msg = "Error! '" . $msg . "' $a not available. Please purchase new license to assign it to user.";
+//     } else {
+//         $succ = 1;
+//         $msg = "New plan is subscribed to user ";
+//     }
+
+//     // return ['succ' => $succ, 'msg' => $msg];
+//     return response()->json(['success' => true, 'message' => $msg]);
+
+// }

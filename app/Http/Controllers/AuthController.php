@@ -84,7 +84,7 @@ class AuthController extends Controller
             $display_name = ucwords($domain_arr[0]);
             $domain = $domain_arr[1];
             $data = [
-                "customer" => ["display_name" => $request->company_name, "company_name" => $request->company_name, "email" => $request->email],
+                "customer" => ["display_name" => $display_name, "company_name" => $request->company_name, "email" => $request->email],
                 "plan" => ["plan_code" => $request->plan],
                 "auto_collect" => false,
                 "trial_days" => 14
@@ -407,17 +407,6 @@ class AuthController extends Controller
         $employee = DB::table('cxs_employee')->insert($insArr);
     }
 
-    protected function sendConfirmationEmail($userId, $password, $email, $fullName, $subscriptionId)
-    {
-        $subject = "COEXSYS - Signup Confirmation For " . $email;
-        $mailBody = view('mailbody.signup_confirmation', compact('userId', 'password', 'subscriptionId'))->render();
-        Mail::send([], [], function ($message) use ($email, $fullName, $subject, $mailBody) {
-            $message->to($email, $fullName)
-                ->subject($subject)
-                ->setBody($mailBody, 'text/html');
-        });
-    }
-
 
     public function sendOtp(Request $request)
     {
@@ -430,6 +419,8 @@ class AuthController extends Controller
         ]);
 
         $user = CxsUser::select("id", "company_id", "email", "full_name")->where('email', $request->email)->first();
+        $user->OTP = "";
+        $user->save();
         // Generate link
         $link = env('UI_URL') . "auth/forgot-password/" . md5($user->id) . "/" . md5(time()) . "/";
         // Send Link via email
@@ -479,6 +470,14 @@ class AuthController extends Controller
                 'name' => 'Bad Request',
                 'target' => 'email',
                 'message' => 'Email does not exist'
+            ], 400);
+        }
+        // Check user status
+        if ($user->user_status !== 'Active') {
+            return response()->json([
+                'name' => 'Bad Request',
+                'target' => 'email',
+                'message' => 'Account is not active. Please contact administrator.'
             ], 400);
         }
         if (!Hash::check($password, $user->password)) {
@@ -596,16 +595,16 @@ class AuthController extends Controller
             ], 400);
         }
 
-        $project_ids = Project::where('project_owner', $user->id)->pluck('project_id')->toArray();
-        $tasks = DB::table('cxs_projects_tasks')->whereRaw("FIND_IN_SET(?, resources)", [$user->id])->get();
+        // $project_ids = Project::where('project_owner', $user->id)->where('company_id', $user->company_id)->pluck('project_id')->toArray();
+        // $tasks = DB::table('cxs_projects_tasks')->whereRaw("FIND_IN_SET(?, resources)", [$user->id])->get();
 
-        foreach ($tasks as $task) {
-            if (!in_array($task->project_id, $project_ids)) {
-                array_push($project_ids, $task->project_id);
-            }
-        }
+        // foreach ($tasks as $task) {
+        //     if (!in_array($task->project_id, $project_ids)) {
+        //         array_push($project_ids, $task->project_id);
+        //     }
+        // }
 
-        $projects = Project::whereIn('project_id', $project_ids)->get();
+        $projects = Project::where('company_id', $user->company_id)->get();
         $owners = $this->getOwners($user);
         $company_logo = ($companyDetails['company_logo'] != "") ? $companyDetails['company_logo'] : null;
 
@@ -662,40 +661,50 @@ class AuthController extends Controller
 
     private function checkAdminSubscription($user)
     {
-        $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
-        if (!$subscriptionDetails) {
-            throw new \Exception('No subscription assigned. Please contact the site administrator.');
-        }
-        $subscriptionId = $subscriptionDetails->subscription_id;
-        $zohoService = new ZohoService();
-        $accessToken = $zohoService->refreshAccessToken();
+        try {
+            if ($user->user_type == "Try") {
+                $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+                if (!$subscriptionDetails) {
+                    throw new \Exception('No subscription assigned. Please contact the site administrator.');
+                }
+                $subscriptionId = $subscriptionDetails->subscription_id;
+                $zohoService = new ZohoService();
+                $accessToken = $zohoService->refreshAccessToken();
 
-        $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
-        if (!isset($subscription['subscription']['status'])) {
-            throw new \Exception("Invalid subscription response: 'status' field is missing");
-        }
-        $subscription = $subscription['subscription'];
-        $status = $subscription['status'];
-        switch ($status) {
-            case 'live':
+                $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
+                if (!isset($subscription['subscription']['status'])) {
+                    throw new \Exception("Subscription status is not available. Please try again later.", 400);
+                }
+                $subscription = $subscription['subscription'];
+                $status = $subscription['status'];
+                switch ($status) {
+                    case 'live':
+                        $user['is_trial'] = false;
+                        $this->postUpdatesOnUpgradeSubscription($subscription, $user);
+                        break;
+
+                    case 'trial':
+                        $user['is_trial'] = true;
+                        $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
+                        break;
+
+                    case 'trial_expired':
+                    case 'expired':
+                        $user['is_trial'] = true;
+                        $user['trial_remaining_days'] = 0;
+                        throw new \Exception("Your trial has expired. Please upgrade your subscription.", 403);
+
+                    default:
+                        throw new \Exception("Invalid subscription status: {$status}", 400);
+                }
+            } else {
                 $user['is_trial'] = false;
-                $this->postUpdatesOnUpgradeSubscription($subscription, $user);
-                break;
+            }
 
-            case 'trial':
-                $user['is_trial'] = true;
-                $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
-                break;
-
-            case 'trial_expired':
-            case 'expired':
-                $user['is_trial'] = true;
-                $user['trial_remaining_days'] = 0;
-                break;
-
-            default:
-                $user['is_trial'] = false;
+        } catch (\Exception $e) {
+            throw new \Exception($e->getMessage(), $e->getCode() ?: 500);
         }
+
     }
 
     private function checkUserLicense($user)
@@ -711,20 +720,26 @@ class AuthController extends Controller
         $company_id = $user->company_id;
         $owners = DB::table('cxs_user as cu')
             ->select([
-                'id',
-                'full_name as name',
-                'email'
+                'cu.id',
+                'cu.full_name as name',
+                'cu.email'
             ])
-            ->where('user_status', 'Active')
-            ->where('company_id', $company_id)
-            ->whereExists(function ($query) {
-                $query->select(DB::raw(1))
-                    ->from('cxs_licensed_products as cp')
-                    ->whereColumn('cp.user_id', 'cu.id');
+            ->where('cu.user_status', 'Active')
+            ->where('cu.company_id', $company_id)
+            ->where(function ($query) use ($user) {  // Added use ($user) here
+                $query->whereExists(function ($subquery) {
+                    $subquery->select(DB::raw(1))
+                        ->from('cxs_licensed_products as cp')
+                        ->whereColumn('cp.user_id', 'cu.id');
+                })
+                    ->orWhereExists(function ($subquery) {  // Already had use ($user) here
+                    $subquery->select(DB::raw(1))
+                        ->from('cxs_licensed_products_subscription as cps')
+                        ->whereColumn('cps.user_id', 'cu.id');
+                });
             })
-            ->orderBy('full_name')
+            ->orderBy('cu.full_name')
             ->get();
-
         return $owners;
     }
     public function checkAuth(Request $request): JsonResponse
@@ -800,17 +815,17 @@ class AuthController extends Controller
             ], 400);
         }
 
-        $project_ids = Project::where('project_owner', $user->id)->pluck('project_id')->toArray();
+        // $project_ids = Project::where('project_owner', $user->id)->where('company_id', $user->company_id)->pluck('project_id')->toArray();
 
-        $tasks = DB::table('cxs_projects_tasks')->whereRaw("FIND_IN_SET(?, resources)", [$user->id])->get();
+        // $tasks = DB::table('cxs_projects_tasks')->whereRaw("FIND_IN_SET(?, resources)", [$user->id])->get();
 
-        foreach ($tasks as $task) {
-            if (!in_array($task->project_id, $project_ids)) {
-                array_push($project_ids, $task->project_id);
-            }
-        }
+        // foreach ($tasks as $task) {
+        //     if (!in_array($task->project_id, $project_ids)) {
+        //         array_push($project_ids, $task->project_id);
+        //     }
+        // }
 
-        $projects = Project::whereIn('project_id', $project_ids)->get();
+        $projects = Project::where('company_id', $user->company_id)->get();
 
         $owners = $this->getOwners($user);
 
@@ -876,6 +891,14 @@ class AuthController extends Controller
                     'updated_timezone' => $currTz,
                 ]);
             }
+        }
+        $licensedProduct = DB::table('cxs_licensed_products')->where('subscription_id', $subscriptionDetails['subscription_id'])->first();
+        if ($licensedProduct) {
+            if (isset($subscriptionDetails["card"])) {
+                // Update the existing record
+                DB::table('cxs_licensed_products')->where('subscription_id', $subscriptionDetails['subscription_id'])->update(["card_id" => $subscriptionDetails["card"]["card_id"]]);
+            }
+
         }
 
         return response()->json([

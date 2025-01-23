@@ -45,11 +45,11 @@ class ZohoService
     {
         $token = "Bearer  $accessToken";
         try {
-            $response = $this->client->get('plans',[ 
+            $response = $this->client->get('plans', [
                 'headers' => [
                     'Authorization' => $token,
-                    'Content-Type'  => 'application/json',
-                    'Accept'        => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
@@ -64,11 +64,11 @@ class ZohoService
     {
         $token = "Bearer  $accessToken";
         try {
-            $response = $this->client->get('subscriptions',[ 
+            $response = $this->client->get('subscriptions', [
                 'headers' => [
                     'Authorization' => $token,
-                    'Content-Type'  => 'application/json',
-                    'Accept'        => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
@@ -82,11 +82,11 @@ class ZohoService
     {
         $token = "Bearer  $accessToken";
         try {
-            $response = $this->client->get($url,[ 
+            $response = $this->client->get($url, [
                 'headers' => [
                     'Authorization' => $token,
-                    'Content-Type'  => 'application/json',
-                    'Accept'        => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
@@ -101,12 +101,12 @@ class ZohoService
         $token = "Bearer  $accessToken";
         // Endpoint to create a subscription
         try {
-            $response = $this->client->post('subscriptions',[
+            $response = $this->client->post('subscriptions', [
                 'json' => $data,
                 'headers' => [
                     'Authorization' => $token,
-                    'Content-Type'  => 'application/json',
-                    'Accept'        => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
@@ -116,7 +116,7 @@ class ZohoService
             return response()->json([
                 'error' => 'Unable to create subscription',
                 'message' => $e->getMessage(),
-                'code' =>  $e->getCode(),
+                'code' => $e->getCode(),
                 'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
             ], $e->getCode());
         }
@@ -127,23 +127,23 @@ class ZohoService
         $token = "Bearer  $accessToken";
         // Endpoint to create a subscription
         try {
-            $response = $this->client->post('hostedpages/updatesubscription',[
+            $response = $this->client->post('hostedpages/updatesubscription', [
                 'json' => $data,
                 'headers' => [
                     'Authorization' => $token,
-                    'Content-Type'  => 'application/json',
-                    'Accept'        => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
             return json_decode($response->getBody(), true);
         } catch (RequestException $e) {
-            Log::error('Failed to generate hosted page'.$e->getMessage());
+            Log::error('Failed to generate hosted page' . $e->getMessage());
             // Handle the error
             return response()->json([
                 'error' => 'Failed to generate hosted page',
                 'message' => $e->getMessage(),
-                'code' =>  $e->getCode(),
+                'code' => $e->getCode(),
                 'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
             ], $e->getCode());
         }
@@ -152,11 +152,11 @@ class ZohoService
     {
         $token = "Bearer  $accessToken";
         try {
-            $response = $this->client->get("hostedpages/{$id}",[ 
+            $response = $this->client->get("hostedpages/{$id}", [
                 'headers' => [
                     'Authorization' => $token,
-                    'Content-Type'  => 'application/json',
-                    'Accept'        => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
@@ -171,15 +171,15 @@ class ZohoService
     {
         $token = "Bearer  $accessToken";
         try {
-            $response = $this->client->get("customers/{$company_id}/cards/{$card_id}",[
+            $response = $this->client->get("customers/{$company_id}/cards/{$card_id}", [
                 'headers' => [
-                        'Authorization' => $token,
-                        'Content-Type'  => 'application/json',
-                        'Accept'        => 'application/json',
-                        'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
-                    ],
+                    'Authorization' => $token,
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
+                ],
             ]);
-        return json_decode($response->getBody(), true);
+            return json_decode($response->getBody(), true);
         } catch (RequestException $e) {
             // Handle the error
             return response()->json([
@@ -190,26 +190,26 @@ class ZohoService
         }
     }
 
-      // Get card details
-      public function updateCardDetails($accessToken, $data)
-      {
-          $token = "Bearer  $accessToken";
-          try {
+    // Get card details
+    public function updateCardDetails($accessToken, $data)
+    {
+        $token = "Bearer  $accessToken";
+        try {
             Log::info('Zoho Card Update Attempt', [
                 'subscription_id' => $data,
                 'access_token' => substr($accessToken, 0, 10) . '...' // Partially mask token
             ]);
-              $response = $this->client->post("hostedpages/updatecard",[
+            $response = $this->client->post("hostedpages/updatecard", [
                 'json' => $data,
-                  'headers' => [
-                          'Authorization' => $token,
-                          'Content-Type'  => 'application/json',
-                          'Accept'        => 'application/json',
-                          'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
-                      ],
-              ]);
-          return json_decode($response->getBody(), true);
-          } catch (RequestException $e) {
+                'headers' => [
+                    'Authorization' => $token,
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
+                ],
+            ]);
+            return json_decode($response->getBody(), true);
+        } catch (RequestException $e) {
             // Comprehensive error logging
             Log::error('Zoho Card Update Failed', [
                 'error_message' => $e->getMessage(),
@@ -218,28 +218,28 @@ class ZohoService
                 'request_data' => $data
             ]);
 
-              // Handle the error
-              return response()->json([
-                  'error' => 'Unable to update card details in subscription',
-                  'message' => $e->getMessage(),
-                  'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
-              ], $e->getCode());
-          }
-      }
+            // Handle the error
+            return response()->json([
+                'error' => 'Unable to update card details in subscription',
+                'message' => $e->getMessage(),
+                'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
+            ], $e->getCode());
+        }
+    }
 
     // Get live subscriptions
     public function getLiveSubscriptions($accessToken, $company_id)
     {
         $token = "Bearer  $accessToken";
         try {
-            $response = $this->client->get("subscriptions/?customer_id={$company_id}&filter_by=SubscriptionStatus.LIVE",[
+            $response = $this->client->get("subscriptions/?customer_id={$company_id}&filter_by=SubscriptionStatus.LIVE", [
                 'headers' => [
-                        'Authorization' => $token,
-                        'Content-Type'  => 'application/json',
-                        'Accept'        => 'application/json',
-                        'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
-                    ],
-                ]);
+                    'Authorization' => $token,
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
+                ],
+            ]);
             return json_decode($response->getBody());
         } catch (RequestException $e) {
             // Handle the error
@@ -254,11 +254,11 @@ class ZohoService
     {
         $token = "Bearer  $accessToken";
         try {
-            $response = $this->client->get("invoices/$invoice_id",[ 
+            $response = $this->client->get("invoices/$invoice_id", [
                 'headers' => [
                     'Authorization' => $token,
-                    'Content-Type'  => 'application/json',
-                    'Accept'        => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
@@ -270,46 +270,54 @@ class ZohoService
 
     public function cancelSubscription($accessToken, $subscription_id)
     {
-        $token = "Bearer  $accessToken";  
+        $token = "Bearer  $accessToken";
         try {
-            $response = $this->client->post("subscriptions/{$subscription_id}/cancel",[ 
+            $response = $this->client->post("subscriptions/{$subscription_id}/cancel", [
                 'headers' => [
                     'Authorization' => $token,
-                    'Content-Type'  => 'application/json',
-                    'Accept'        => 'application/json',
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
+                'json' => [
+                    'cancel_at_end' => false // Immediate cancellation
+                ]
             ]);
-            return json_decode($response->getBody(), true);
-        } catch (\Exception $e) {
-            return null;
+            return json_decode($response->getBody());
+        } catch (RequestException $e) {
+            // Handle the error
+            return response()->json([
+                'error' => 'Unable to cancel subscription',
+                'message' => $e->getMessage(),
+                'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
+            ], $e->getCode());
         }
     }
     public function processZohoSubscription($accessToken, $actionType, $subData)
     {
         $token = "Bearer $accessToken";
         $headers = [
-           'Authorization' => $token,
-            'Content-Type'  => 'application/json',
-            'Accept'        => 'application/json',
+            'Authorization' => $token,
+            'Content-Type' => 'application/json',
+            'Accept' => 'application/json',
             'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
         ];
 
         if ($actionType === "update") {
             $data = [
-                // "card_id" => $subData['card_id'],
+                "card_id" => $subData['card_id'],
                 "plan" => [
                     "plan_code" => $subData['plan_code'],
                     "quantity" => $subData['qty'],
                     "exclude_trial" => true,
                 ],
-                "auto_collect" => false,
+                "auto_collect" => true,
             ];
             try {
-                $response = $this->client->put("subscriptions/{$subData['subscription_id']}",[
+                $response = $this->client->put("subscriptions/{$subData['subscription_id']}", [
                     'json' => $data,
                     'headers' => $headers
-                    ]);
+                ]);
                 return json_decode($response->getBody());
             } catch (RequestException $e) {
                 // Handle the error
@@ -322,20 +330,20 @@ class ZohoService
 
         } else {
             $data = [
+                "card_id" => $subData['card_id'],
                 "customer_id" => $subData['customer_id'],
                 "plan" => [
                     "plan_code" => $subData['plan_code'],
                     "quantity" => $subData['qty'],
                     "exclude_trial" => true,
                 ],
-                // "card_id" =>,
-                "auto_collect" => false,
+                "auto_collect" => true,
             ];
             try {
-                $response = $this->client->post("subscriptions",[
+                $response = $this->client->post("subscriptions", [
                     'json' => $data,
                     'headers' => $headers
-                    ]);
+                ]);
                 return json_decode($response->getBody());
             } catch (RequestException $e) {
                 // Handle the error
@@ -349,84 +357,6 @@ class ZohoService
         }
 
     }
-
-    // public function UpdateCardForSubscription($accessToken, $subscriptionId, $redirectUrl)
-    // {
-    //     $token = "Bearer $accessToken";
-    //     $headers = [
-    //        'Authorization' => $token,
-    //         'Content-Type'  => 'application/json',
-    //         'Accept'        => 'application/json',
-    //         'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
-    //     ];
-    //     $data = [
-    //         "subscription_id" => $subscriptionId,
-    //         "auto_collect" => false,
-    //         "redirect_url" => $redirectUrl,
-    //             "payment_gateways"=> [
-    //                 {
-    //                     "payment_gateway": "payflow_pro"
-    //                 }
-    //             ]
-    //     ];
-    //     try {
-    //         $response = $this->client->post("hostedpages/updatecard",[
-    //             'json' => $data,
-    //             'headers' => $headers
-    //             ]);
-    //         return json_decode($response->getBody());
-    //     } catch (RequestException $e) {
-    //         // Handle the error
-    //         return response()->json([
-    //             'error' => 'Unable to update subscription',
-    //             'message' => $e->getMessage(),
-    //             'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
-    //         ], $e->getCode());
-    //     }
-    //     // try {
-    //     //     $response =  $this->client->post('hostedpages/updatecard', [
-    //     //             'subscription_id' => $subscriptionId,
-    //     //             'redirect_url' => $redirectUrl
-    //     //         ]);
-
-    //     //     // Log the response for debugging
-    //     //     Log::debug('Zoho API Response:', [
-    //     //         'status' => $response->status(),
-    //     //         'body' => $response->json()
-    //     //     ]);
-
-    //     //     if (!$response->successful()) {
-    //     //         throw new Exception('Zoho API request failed: ' . $response->body());
-    //     //     }
-
-    //     //     $result = $response->json();
-
-    //     //     // Check if the response has the expected structure
-    //     //     if (!isset($result['hostedpage'])) {
-    //     //         throw new Exception('Invalid response format from Zoho API');
-    //     //     }
-
-    //     //     return [
-    //     //         'success' => true,
-    //     //         'data' => $result['hostedpage'],
-    //     //         'message' => 'Hosted page created successfully'
-    //     //     ];
-
-    //     // } catch (Exception $e) {
-    //     //     Log::error('Zoho Card Update Error:', [
-    //     //         'error' => $e->getMessage(),
-    //     //         'subscription_id' => $subscriptionId
-    //     //     ]);
-
-    //     //     return [
-    //     //         'success' => false,
-    //     //         'message' => $e->getMessage(),
-    //     //         'data' => null
-    //     //     ];
-    //     // }
-    // }
-
-
 
 
 }

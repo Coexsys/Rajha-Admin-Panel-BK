@@ -36,11 +36,15 @@ class SubscriptionController extends BaseController
         // }
 
         $user = Auth::user();
+        $company_id = $user->company_id;
         $redirectUrl = env('UI_URL') . '/dashboard';
 
         try {
             // Fetch the current subscription
-            $licenseProduct = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+            $licenseProduct = DB::table('cxs_licensed_products')
+            // ->where('user_id', $user->id)
+            ->where('company_id', $company_id)
+            ->first();
             if (!$licenseProduct) {
                 return response()->json([
                     'success' => false,
@@ -108,6 +112,7 @@ class SubscriptionController extends BaseController
     {
         try {
             $user = Auth::user();
+            $company_id = $user->company_id;
             // Prepare Zoho API request
             $zohoService = new ZohoService();
             $accessToken = $zohoService->refreshAccessToken();
@@ -117,7 +122,10 @@ class SubscriptionController extends BaseController
                 $user->is_try_buy = "Buy";
                 $user->user_type = "Buy";
                 $user->save();
-                DB::table('cxs_licensed_products')->where('user_id', $user->id)->update([
+                DB::table('cxs_licensed_products')
+                // ->where('user_id', $user->id)
+                ->where('company_id', $company_id)
+                ->update([
                     "trial_ends_at" => "",
                     "plan_name" => $hostedPageDetails["data"]["subscription"]["plan"]["name"],
                     "plan_code" => $hostedPageDetails["data"]["subscription"]["plan"]["plan_code"],
@@ -150,6 +158,7 @@ class SubscriptionController extends BaseController
         try {
             // Get the logged-in user
             $user = auth()->user();
+            // $company_id = $user->company_id;
             if (!$user) {
                 return response()->json([
                     'success' => false,
@@ -160,7 +169,10 @@ class SubscriptionController extends BaseController
             // Fetch user details and licensed products
             $user = CxsUser::with('company')->find($user->id);
             $company_id = Auth::user()->company_id;
-            $row = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+            $row = DB::table('cxs_licensed_products')
+            // ->where('user_id', $user->id)
+            ->where('company_id', $company_id)
+            ->first();
             $customer_card_id = DB::table('cxs_licensed_products')
                 ->where('company_id', $company_id)
                 ->value('card_id');

@@ -38,9 +38,12 @@ class LicenseController extends Controller
         $total_licenses = 0;
         $licenses_available = 0;
         $licenses_used = 0;
+        // dd( $licenseData = License::orderBy('next_billing_at', 'DESC')
+        // ->where('company_id', $company_id)
+        // ->get());
         $licenseData = License::orderBy('next_billing_at', 'DESC')
             ->where('company_id', $company_id)
-            ->where('user_id', $user->id)
+            // ->where('user_id', $user->id)
             ->get()
             ->groupBy('plan_type')
             ->map(function ($group) {
@@ -70,38 +73,6 @@ class LicenseController extends Controller
 
                 return array_values($plans); // Return as indexed array
             });
-            // // If licenseData is empty, fetch from the cxs_licensed_products table
-            // if ($licenseData->isEmpty()) {
-            //     $licenseData = DB::table('cxs_licensed_products')
-            //         ->where('company_id', $company_id)
-            //         ->where('user_id', $user->id)
-            //         ->get()
-            //         ->groupBy('interval_unit')
-            //         ->map(function ($group) {
-            //             $plans = [];
-            //             foreach ($group as $product) {
-            //                 $planCode = $product->plan_code;
-
-            //                 if (isset($plans[$planCode])) {
-            //                     $plans[$planCode]['total_licenses'] += 1;
-            //                     $plans[$planCode]['licenses_available'] += 1;
-            //                     $plans[$planCode]['licenses_used'] +=1;
-            //                 } else {
-            //                     $plans[$planCode] = [
-            //                         'total_licenses' => 1,
-            //                         'plan_name' => $product->plan_name,
-            //                         'plan_code' => $product->plan_code,
-            //                         'licenses_available' => 1,
-            //                         'licenses_used' => 1,
-            //                         'subscription_id' => $product->subscription_id
-            //                     ];
-            //                 }
-            //             }
-
-            //             return array_values($plans); // Return as indexed array
-            //         });
-            // }
-
 
         // Convert to JSON format or work with the array as needed
         $total_licenses = collect($licenseData)->flatten(1)->sum('total_licenses');
@@ -131,15 +102,28 @@ class LicenseController extends Controller
 
         if ($customer_card_id) {
             $card_details = $zohoService->getCardDetails($accessToken, $company_id, $customer_card_id);
-            $card_type = $card_details["code"] == 0 && (count($card_details["cards"]) > 0)
-                ? ucwords($card_details["cards"]["card_type"])
+            $card_type = $card_details["code"] == 0 && (count($card_details["card"]) > 0)
+                ? ucwords($card_details["card"]["card_type"])
                 : '-';
-        }else {
-            $card_type = "-";
+        } else {
+            $subscriptionId = DB::table('cxs_licensed_products')
+                ->where('company_id', $company_id)
+                ->value('subscription_id');
+
+            $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
+            $subscription = $subscription['subscription'];
+            if (isset($subscription["card"])) {
+                // Update the existing record
+                DB::table('cxs_licensed_products')->where('subscription_id', $subscription['subscription_id'])->update(["card_id" => $subscription["card"]["card_id"]]);
+                $card_type = ucwords($subscription["card"]["card_type"]);
+            } else {
+                $card_type = "-";
+            }
+
         }
         // Fetch licenses from database
         $licenses = DB::table('cxs_manage_licenses')
-            ->where('user_id', $user_id)
+            // ->where('user_id', $user_id)
             ->where('company_id', $company_id)
             ->get();
         $licenseArray = [];
@@ -148,7 +132,7 @@ class LicenseController extends Controller
         }
 
         $PlanLicenses = DB::table('cxs_manage_licenses')
-            ->where('user_id', $user_id)
+            // ->where('user_id', $user_id)
             ->where('company_id', $company_id)
             ->get()
             ->keyBy('plan_type');
@@ -270,17 +254,28 @@ class LicenseController extends Controller
         $companyId = Auth::user()->company_id;
         $plan_code = $request->input('planCode');
         $qty = $request->input('planQnt');
-        $licensedProduct = DB::table('cxs_licensed_products')->where('user_id', $userId)->first();
+        $licensedProduct = DB::table('cxs_licensed_products')->where('company_id', $companyId)
+            // ->where('user_id', $userId)
+            ->first();
+        if (!$licensedProduct) {
+            return response()->json(['success' => false, 'message' => 'Licensed product not found']);
+        }
 
         $customer_id = $licensedProduct->customer_id;
         $card_id = $licensedProduct->card_id;
         $old_plan_code = $licensedProduct->plan_code;
         $old_subscription_id = $licensedProduct->subscription_id;
         $old_zoho_subscription_status = $licensedProduct->zoho_subscription_status;
+        if ($card_id == null) {
+            return response()->json([
+                'error' => 'Subscription does not have any card attached. Please update payment details first.',
+                'message' => 'Subscription does not have any card attached. Please update payment details first.'
+            ], 400);
+        }
 
         if ($plan_code && $qty > 0) {
             $manageLicense = DB::table('cxs_manage_licenses')->where('plan_code', $plan_code)
-                ->where('user_id', $userId)
+                // ->where('user_id', $userId)
                 ->where('company_id', $companyId)
                 ->first();
             if ($manageLicense) {
@@ -299,14 +294,21 @@ class LicenseController extends Controller
                 $accessToken = $zohoService->refreshAccessToken();
                 $result = $zohoService->processZohoSubscription($accessToken, "update", $sub_data);
                 $resultArray = json_decode(json_encode($result), true); // Convert to array
-                // dd($resultArray);
-
                 /*************Update Subscription*************/
 
-                if ($resultArray["code"] == "0") {
-                    $this->handleTrialUpgrade($resultArray, $qty, $curTime, $currTz, $companyId);
+                if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+                    $this->handleExistingLicense($resultArray, $qty, $curTime, $currTz, $companyId);
                     return response()->json(['success' => true, 'message' => 'New License bought Successfully']);
 
+                } else {
+                    $responseData = json_decode($resultArray['original']['response'], true);
+
+                    // Extract the "message"
+                    $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+                    return response()->json([
+                        'error' => 'An error occurred while Creating the License.',
+                        'message' => $invalidCardMessage
+                    ], 400);
                 }
             } else {
                 if ($old_zoho_subscription_status == "trial" && $old_plan_code == $plan_code) {
@@ -330,9 +332,18 @@ class LicenseController extends Controller
                     $accessToken = $zohoService->refreshAccessToken();
                     $result = $zohoService->processZohoSubscription($accessToken, "update", $sub_data);
                     $resultArray = json_decode(json_encode($result), true); // Convert to array
-                    if ($resultArray["code"] == "0") {
-                        $this->handleTrialCreate($resultArray, $qty, $curTime, $currTz, $companyId, $old_subscription_id);
+                    if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+                        $this->handleNewLicense($resultArray, $qty, $curTime, $currTz, $companyId, $old_subscription_id);
                         return response()->json(['success' => true, 'message' => 'New License bought Successfully']);
+                    } else {
+                        $responseData = json_decode($resultArray['original']['response'], true);
+
+                        // Extract the "message"
+                        $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+                        return response()->json([
+                            'error' => 'An error occurred while Creating the License.',
+                            'message' => $invalidCardMessage
+                        ], 400);
                     }
                 } else {
                     $sub_data = [
@@ -352,7 +363,7 @@ class LicenseController extends Controller
                             'message' => $resultArray['message']
                         ], 400);
                     } else if (isset($resultArray['code']) && $resultArray['code'] == 0) {
-                        $this->handleTrialCreate($resultArray, $qty, $curTime, $currTz, $companyId, $old_subscription_id);
+                        $this->handleNewLicense($resultArray, $qty, $curTime, $currTz, $companyId, $old_subscription_id);
                         return response()->json(['success' => true, 'message' => 'New License bought Successfully']);
                     } else {
                         return response()->json([
@@ -368,7 +379,7 @@ class LicenseController extends Controller
         return response()->json(['success' => false, 'message' => 'Unable to process your request.']);
     }
 
-    protected function handleTrialUpgrade($result, $qty, $curTime, $currTz, $companyId)
+    protected function handleExistingLicense($result, $qty, $curTime, $currTz, $companyId)
     {
         // Save data to manage license and history tables
         $userId = Auth::user()->id;
@@ -406,7 +417,7 @@ class LicenseController extends Controller
 
         $license = DB::table('cxs_manage_licenses')
             ->where('plan_code', $planCode)
-            ->where('user_id', $userId)
+            // ->where('user_id', $userId)
             ->where('company_id', $companyId)
             ->first();
 
@@ -430,7 +441,7 @@ class LicenseController extends Controller
         if ($license) {
             DB::table('cxs_manage_licenses')
                 ->where('plan_code', $planCode)
-                ->where('user_id', $userId)
+                // ->where('user_id', $userId)
                 ->where('company_id', $companyId)
                 ->update($licenseData);
         } else {
@@ -469,7 +480,7 @@ class LicenseController extends Controller
         DB::table('cxs_manage_licenses_history')->insert($historyData);
         return true;
     }
-    protected function handleTrialCreate($result, $qty, $curTime, $currTz, $companyId, $old_subscription_id = null)
+    protected function handleNewLicense($result, $qty, $curTime, $currTz, $companyId, $old_subscription_id = null)
     {
         // Save data to manage license and history tables
         $userId = Auth::user()->id;
@@ -560,8 +571,8 @@ class LicenseController extends Controller
             'creditnote_id' => $creditNoteId,
             'trx_number' => $trxNumber,
             'total_licenses' => $totalLicenses,
-            'licenses_available' => ($old_subscription_id == null) ? $totalLicenses : $totalLicenses - 1,
-            'licenses_used' => ($old_subscription_id == null) ? 1 : 0,
+            'licenses_available' => ($old_subscription_id != null) ? $totalLicenses : $totalLicenses - 1,
+            'licenses_used' => ($old_subscription_id != null) ? 0 : 1,
             'action_type' => 'upgrade',
             'company_id' => $companyId,
             'creation_date' => $curTime,
@@ -600,7 +611,7 @@ class LicenseController extends Controller
 
         DB::table('cxs_manage_licenses_history')->insert($historyData);
         // Update user type to "Buy" if not already
-        $user = CxsUser::where('id', $userId)->where('company_id', $companyId)->first();
+        $user = CxsUser::where('company_id', $companyId)->first();
         if ($user->user_type == 'Try') {
             $user->update([
                 'user_type' => 'Buy',
@@ -633,24 +644,28 @@ class LicenseController extends Controller
         $user = Auth::user();
         $userId = $user['id'];
         $companyId = $user['company_id'];
-        $zohoService = new ZohoService();
-        $accessToken = $zohoService->refreshAccessToken();
 
         // Fetch customer data
-        $customer = LicensedProduct::where('user_id', $userId)->first();
+        $customer = LicensedProduct::where('company_id', $companyId)
+            // ->where('user_id', $userId)
+            ->first();
         $customer_id = $customer->customer_id ?? null;
         $card_id = $customer->card_id ?? null;
 
         // Fetch existing licenses
         $license = License::where(['plan_code' => $plan_code])
-            ->where('user_id', $userId)
+            // ->where('user_id', $userId)
             ->where('subscription_id', $subscription_id)
+            ->where('company_id', $companyId)
             ->first();
 
-        $existing_licenses_available = $license["licenses_available"] ?? 0;
-        $existing_licenses_used = $license["licenses_used"] ?? 0;
+        $existing_licenses_available = $license ? $license["licenses_available"] : 0;
+        $existing_licenses_used = $license ? $license["licenses_used"] : 0;
 
         $new_licenses_available = $existing_licenses_available - $qty;
+        
+        $zohoService = new ZohoService();
+        $accessToken = $zohoService->refreshAccessToken();
 
         if (!empty($plan_code) && $qty > 0 && $new_licenses_available >= 0) {
             if ($new_licenses_available == 0) {
@@ -667,29 +682,32 @@ class LicenseController extends Controller
                     'plan_code' => $plan_code,
                     'qty' => $new_licenses_available,
                 ];
-
                 $result = $zohoService->processZohoSubscription($accessToken, "update", $sub_data);
-                // $resultArray = json_decode(json_encode($result), true); // Convert to array
                 $transaction_type = "remove";
             }
-            if (!isset($result)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Failed to process subscription update with Zoho'
-                ]);
-            }
 
-            if ($result->code == "0") {
+            // $result = $zohoService->processZohoSubscription($accessToken, "update", $sub_data);
+            // $resultArray = json_decode(json_encode($result), true); // Convert to array
+
+
+            $resultArray = json_decode(json_encode($result), true); // Convert to array
+            if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
                 $this->saveLicenseData($result, $subscription_id, $transaction_type, $curTime, $currTz, $new_licenses_available, $existing_licenses_available, $existing_licenses_used, $qty);
 
                 if ($transaction_type == "cancel") {
                     $this->activateCompanyIfInactive($companyId, $curTime, $currTz);
                 }
+                return response()->json(['success' => true, 'message' => 'License removed Successfully']);
+            } else {
+                $responseData = json_decode($resultArray['original']['response'], true);
 
-                $succ = 1;
+                // Extract the "message"
+                $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+                return response()->json([
+                    'error' => 'An error occurred while Creating the License.',
+                    'message' => $invalidCardMessage
+                ], 400);
             }
-            return response()->json(['success' => true, 'message' => 'License removed Successfully']);
-
         } else {
             return response()->json([
                 'success' => true,
@@ -716,7 +734,7 @@ class LicenseController extends Controller
         // Update ManageLicense
         DB::table('cxs_manage_licenses')
             ->where('plan_code', $plan_code)
-            ->where('user_id', $userId)
+            // ->where('user_id', $userId)
             ->where('subscription_id', $subscription_id)
             ->update([
                 'total_licenses' => $total_licenses,
@@ -765,74 +783,6 @@ class LicenseController extends Controller
             ]);
         }
     }
-
-    // public function updateSubscription(Request $request)
-    // {
-    //     $success = 0;
-    //     $message = '';
-    //     $redirectUrl = '';
-
-    //     try {
-    //         $user = CxsUser::with('company')->find(auth()->id());
-    //         // Get licensed products for current user
-    //         $licensedProduct = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
-
-    //         if (!$licensedProduct) {
-    //             return response()->json([
-    //                 'success' => $success,
-    //                 'message' => 'No licensed product found',
-    //                 'redirect_url' => $redirectUrl
-    //             ]);
-    //         }
-
-    //         if ($licensedProduct) {
-    //             $subscription_id = $licensedProduct->subscription_id;
-    //             if ($subscription_id) {
-    //                 $zohoService = new ZohoService();
-    //                 $accessToken = $zohoService->refreshAccessToken();
-    //                 $orgId = env('ZOHO_ORGANIZATION_ID');
-    //                 $serviceUrl = 'https://subscriptions.zoho.com/hostedpages/updatecard';
-
-    //                 $redirect_url = redirect(env('UI_URL')); // Laravel URL helper for redirect
-    //                 if ($user->company->account_status) {
-    //                     $redirect_url .= '?bnl=true';
-    //                 }
-
-    //                 // API request data
-    //                 $data = [
-    //                     'subscription_id' => $subscription_id,
-    //                     'redirect_url' => $redirect_url,
-    //                 ];
-
-    //                 // Make the API call to Zoho
-    //                 $response = $this->client->request('POST', $serviceUrl, [
-    //                     'headers' => [
-    //                         'Authorization' => 'Zoho-oauthtoken ' . $accessToken,
-    //                         'X-com-zoho-subscriptions-organizationid' => $orgId,
-    //                         'Content-Type' => 'application/json',
-    //                     ]
-    //                 ]);
-
-    //                 // Parse the response
-    //                 if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
-    //                     $body = $response->getBody();
-    //                     $data = json_decode($body, true);
-    //                     $url = $data['hostedpage']['url'] ?? null;
-    //                     return response()->json([
-    //                         'success' => 1,
-    //                         'redirect_url' => $url
-    //                     ]);
-    //                 }
-    //             }
-    //         }
-    //     } catch (\Exception $e) {
-    //         return response()->json([
-    //             'success' => 0,
-    //             'message' => 'An error occurred: ' . $e->getMessage(),
-    //             'redirect_url' => ''
-    //         ]);
-    //     }
-    // }
 
 
 }
