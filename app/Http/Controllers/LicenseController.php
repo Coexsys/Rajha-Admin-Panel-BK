@@ -101,10 +101,43 @@ class LicenseController extends Controller
             ->value('card_id');
 
         if ($customer_card_id) {
-            $card_details = $zohoService->getCardDetails($accessToken, $company_id, $customer_card_id);
-            $card_type = $card_details["code"] == 0 && (count($card_details["card"]) > 0)
-                ? ucwords($card_details["card"]["card_type"])
-                : '-';
+            try {
+                $response = $zohoService->getCardDetails($accessToken, $company_id, $customer_card_id);
+            
+                // Convert JsonResponse to array
+                if ($response instanceof \Illuminate\Http\JsonResponse) {
+                    $card_details = $response->original; // Extract the array from JsonResponse
+                } else {
+                    $card_details = $response;
+                }
+            
+                // Check if card exists
+                if (isset($card_details["code"]) && $card_details["code"] == 0 && !empty($card_details["card"])) {
+                    $card_type = ucwords($card_details["card"]["card_type"]);
+                } else {
+                    $card_type = "-"; // No card found
+                }
+            } catch (\Exception $e) {
+                if ($e->getCode() == 404) {
+                    $card_type = "-"; // Assign "-" if 404 error occurs
+                } else {
+                    \Log::error("Error fetching card details: " . $e->getMessage());
+                    $card_type = "-";
+                }
+            }
+            
+            // $card_details = $zohoService->getCardDetails($accessToken, $company_id, $customer_card_id);
+            // if ($card_details instanceof JsonResponse) {
+            //     $error = JsonResponseHandler::getErrorCode($card_details);
+            //     // error will be 1002
+            // }
+            //             if (!$card_details['success']) {
+            //     $card_type = "-";                
+            // }
+            
+            // $card_type = $card_details["code"] == 0 && (count($card_details["card"]) > 0)
+            //     ? ucwords($card_details["card"]["card_type"])
+            //     : '-';
         } else {
             $subscriptionId = DB::table('cxs_licensed_products')
                 ->where('company_id', $company_id)
@@ -140,19 +173,20 @@ class LicenseController extends Controller
         // $accessToken = $zohoService->refreshAccessToken();
         /*************get Live Subscription*************/
         $subscriptions = $zohoService->getLiveSubscriptions($accessToken, $company_id);
-        if (!$subscriptions || !isset($subscriptions->subscriptions)) {
+        // dd($subscriptions['subscriptions']);
+        if (!$subscriptions || !isset($subscriptions['subscriptions'])) {
             return response()->json([
                 'error' => 'Failed to fetch subscription data'
             ], 400);
         }
         $formattedSubscriptions = [];
-        foreach ($subscriptions->subscriptions as $subscription) {
+        foreach ($subscriptions['subscriptions'] as $subscription) {
             $formattedSubscriptions[] = [
-                'plan_name' => $subscription->plan_name,
-                'plan_type' => $subscription->interval_unit === 'months' ? 'Monthly' : 'Yearly',
-                'next_billing_at' => date('m/d/Y', strtotime($subscription->next_billing_at)),
-                'total_licenses' => $licenseArray[$subscription->plan_code] ?? 0,
-                'amount' => number_format($subscription->amount, 2),
+                'plan_name' => $subscription['plan_name'],
+                'plan_type' => $subscription['interval_unit'] === 'months' ? 'Monthly' : 'Yearly',
+                'next_billing_at' => date('m/d/Y', strtotime($subscription['next_billing_at'])),
+                'total_licenses' => $licenseArray[$subscription['plan_code']] ?? 0,
+                'amount' => number_format($subscription['amount'], 2),
                 'payment_method' => $card_type
             ];
         }
@@ -661,8 +695,10 @@ class LicenseController extends Controller
 
         $existing_licenses_available = $license ? $license["licenses_available"] : 0;
         $existing_licenses_used = $license ? $license["licenses_used"] : 0;
+        $total_licenses = $license ? $license["total_licenses"] : 0;
 
         $new_licenses_available = $existing_licenses_available - $qty;
+        $new_total_licenses = $total_licenses - $qty;
         
         $zohoService = new ZohoService();
         $accessToken = $zohoService->refreshAccessToken();
@@ -692,7 +728,7 @@ class LicenseController extends Controller
 
             $resultArray = json_decode(json_encode($result), true); // Convert to array
             if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
-                $this->saveLicenseData($result, $subscription_id, $transaction_type, $curTime, $currTz, $new_licenses_available, $existing_licenses_available, $existing_licenses_used, $qty);
+                $this->saveLicenseData($result, $subscription_id, $transaction_type, $curTime, $currTz, $new_licenses_available, $existing_licenses_available, $existing_licenses_used, $new_total_licenses, $qty);
 
                 if ($transaction_type == "cancel") {
                     $this->activateCompanyIfInactive($companyId, $curTime, $currTz);
@@ -717,7 +753,7 @@ class LicenseController extends Controller
 
     }
 
-    private function saveLicenseData($result, $subscription_id, $transaction_type, $curTime, $currTz, $new_licenses_available, $existing_licenses_available, $existing_licenses_used, $qty)
+    private function saveLicenseData($result, $subscription_id, $transaction_type, $curTime, $currTz, $new_licenses_available, $existing_licenses_available, $existing_licenses_used, $new_total_licenses, $qty)
     {
         $user = Auth::user();
         $userId = $user['id'];
@@ -730,14 +766,15 @@ class LicenseController extends Controller
         $plan_name = $result->subscription->plan->name;
         $plan_code = $result->subscription->plan->plan_code;
         $plan_type = $result->subscription->interval_unit;
-        $total_licenses = $result->subscription->plan->quantity;
+        // $total_licenses = $result->subscription->plan->quantity;
+        // $total_licenses = $total_licenses - $qty;
         // Update ManageLicense
         DB::table('cxs_manage_licenses')
             ->where('plan_code', $plan_code)
             // ->where('user_id', $userId)
             ->where('subscription_id', $subscription_id)
             ->update([
-                'total_licenses' => $total_licenses,
+                'total_licenses' => $new_total_licenses,
                 'licenses_available' => $new_licenses_available,
                 'action_type' => $transaction_type == 'cancel' ? 'downgrade' : null,
                 'last_update_date' => $curTime,
@@ -754,7 +791,7 @@ class LicenseController extends Controller
             'subscription_id' => $result->subscription->subscription_id,
             'subscription_number' => $result->subscription->subscription_number,
             'invoice_type' => 'credit_memo',
-            'total_licenses' => $total_licenses,
+            'total_licenses' => $new_total_licenses,
             'licenses_available' => $new_licenses_available,
             'licenses_used' => $existing_licenses_used,
             'company_id' => $companyId,

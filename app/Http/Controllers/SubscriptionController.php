@@ -63,7 +63,8 @@ class SubscriptionController extends BaseController
 
             // Determine the redirect URL
             if ($user->company && $user->company->account_status === "Active") {
-                $redirect_url = env('UI_URL') . '/?hostedpage=true';
+                // $redirect_url = env('UI_URL') . '/?hostedpage=true';
+                $redirect_url = env('UI_URL');
             }
 
             // $subscription = Subscription::where('user_id', $user->id)->first();

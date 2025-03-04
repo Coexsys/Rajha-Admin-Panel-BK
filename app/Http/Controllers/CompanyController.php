@@ -71,7 +71,7 @@ class CompanyController extends Controller
                 $zohoService = new ZohoService();
                 $accessToken = $zohoService->refreshAccessToken();
                 $subscriptions = $zohoService->getLiveSubscriptions($accessToken, $user->company_id);
-                if (!$subscriptions || !isset($subscriptions->subscriptions)) {
+                if (!$subscriptions || !isset($subscriptions['subscriptions'])) {
                     return response()->json([
                         'error' => 'Failed to fetch subscription data'
                     ], 400);
@@ -79,12 +79,12 @@ class CompanyController extends Controller
                 $cancelledSubscriptions = [];
                 $failedSubscriptions = [];
 
-                foreach ($subscriptions->subscriptions as $subscription) {
-                    $result = $zohoService->cancelSubscription($accessToken, $subscription->subscription_id);
+                foreach ($subscriptions['subscriptions'] as $subscription) {
+                    $result = $zohoService->cancelSubscription($accessToken, $subscription['subscription_id']);
                     if ($result) {
-                        $cancelledSubscriptions[] = $subscription->subscription_id;
+                        $cancelledSubscriptions[] = $subscription['subscription_id'];
                     } else {
-                        $failedSubscriptions[] = $subscription->subscription_id;
+                        $failedSubscriptions[] = $subscription['subscription_id'];
                     }
                 }
                 // Log results

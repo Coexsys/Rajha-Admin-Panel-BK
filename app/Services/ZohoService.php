@@ -77,6 +77,28 @@ class ZohoService
             return null;
         }
     }
+
+    public function getCustomerByEmail($accessToken, $email)
+    {
+        $token = "Bearer  $accessToken";
+        try {
+            $response = $this->client->get('customers', [
+                'headers' => [
+                    'Authorization' => $token,
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
+                ],
+                'query' => [
+                    'email' => $email  
+                ]
+            ]);
+            return json_decode($response->getBody(), true);
+        } catch (\Exception $e) {
+            return null;
+        }
+    }
+
     // Get list of subscriptions
     public function getSelectedSubscriptions($accessToken, $url)
     {
@@ -92,7 +114,11 @@ class ZohoService
             ]);
             return json_decode($response->getBody(), true);
         } catch (\Exception $e) {
-            return null;
+            return response()->json([
+                'error' => 'Unable to get subscription',
+                'message' => $e->getMessage(),
+                'code' => $e->getCode(),
+            ], $e->getCode());
         }
     }
 
@@ -183,7 +209,7 @@ class ZohoService
         } catch (RequestException $e) {
             // Handle the error
             return response()->json([
-                'error' => 'Unable to create subscription',
+                'error' => 'Unable to get card details',
                 'message' => $e->getMessage(),
                 'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
             ], $e->getCode());
@@ -240,7 +266,7 @@ class ZohoService
                     'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
                 ],
             ]);
-            return json_decode($response->getBody());
+            return json_decode($response->getBody(), true);
         } catch (RequestException $e) {
             // Handle the error
             return response()->json([
@@ -304,15 +330,25 @@ class ZohoService
         ];
 
         if ($actionType === "update") {
-            $data = [
-                "card_id" => $subData['card_id'],
-                "plan" => [
-                    "plan_code" => $subData['plan_code'],
-                    "quantity" => $subData['qty'],
-                    "exclude_trial" => true,
-                ],
-                "auto_collect" => true,
-            ];
+            if(isset($subData['card_id'])){
+                $data = [
+                    "card_id" => $subData['card_id'],
+                    "plan" => [
+                        "plan_code" => $subData['plan_code'],
+                        "quantity" => $subData['qty'],
+                        "exclude_trial" => true,
+                    ],
+                    "auto_collect" => true,
+                ];
+            } else {
+                $data = [
+                    "plan" => [
+                        "plan_code" => $subData['plan_code'],
+                    ],
+                    "auto_collect" => false,
+                ];
+            }
+           
             try {
                 $response = $this->client->put("subscriptions/{$subData['subscription_id']}", [
                     'json' => $data,

@@ -2,7 +2,8 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\AuthController;
+use App\Http\Controllers\SignUpController;
+use App\Http\Controllers\LoginController;
 use App\Http\Controllers\ManageUsersController;
 use App\Http\Controllers\HolidaysController;
 use App\Http\Controllers\SupportController;
@@ -32,25 +33,26 @@ use App\Http\Controllers\SubscriptionController;
 Route::get('/welcome', function () {
     return "welcome";
 });
-Route::post('/register', [AuthController::class, 'register']);
-Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/login/verify-otp', [AuthController::class, 'verifyLoginOTP']);
-Route::post('/auth/login/resend-otp', [AuthController::class, 'resendOTP']);
-Route::post('/auth/check', [AuthController::class, 'checkAuth']);
-Route::post('/signup', [AuthController::class, 'signup']);
-Route::post('/send-otp', [AuthController::class, 'sendOtp']);
-Route::get('/check-user-status/{id}', [AuthController::class, 'checkUserStatus']);
-Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
-Route::post('/reset-password', [AuthController::class, 'resetPassword']);
-Route::post('/api/logout',  [AuthController::class, 'logout']);
+Route::post('/register', [SignUpController::class, 'register']);
+Route::post('/signup', [SignUpController::class, 'signup']);
+Route::post('/promotion-signup', [SignUpController::class, 'promotionSignUp']);
+Route::post('/auth/login', [LoginController::class, 'login']);
+Route::post('/auth/login/verify-otp', [LoginController::class, 'verifyLoginOTP']);
+Route::post('/auth/login/resend-otp', [LoginController::class, 'resendOTP']);
+Route::post('/auth/check', [LoginController::class, 'checkAuth']);
+Route::post('/send-otp', [LoginController::class, 'sendOtp']);
+Route::get('/check-user-status/{id}', [LoginController::class, 'checkUserStatus']);
+Route::post('/verify-otp', [LoginController::class, 'verifyOtp']);
+Route::post('/reset-password', [LoginController::class, 'resetPassword']);
+Route::post('/api/logout',  [LoginController::class, 'logout']);
 Route::get('/validate-token', [TokenValidationController::class, 'validateToken']);
 
 
 
 Route::middleware('auth:api')->group(function () {
-    Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('/user', [AuthController::class, 'user']);
-    Route::get('/user/details', [AuthController::class, 'getUserDetails']);
+    Route::post('/logout', [LoginController::class, 'logout']);
+    Route::get('/user', [LoginController::class, 'user']);
+    Route::get('/user/details', [LoginController::class, 'getUserDetails']);
     Route::post('/company_logo_upload', [CompanyController::class, 'store']);
 
 
@@ -65,7 +67,8 @@ Route::middleware('auth:api')->group( function () {
     Route::post('manage_users/send-otp', [ManageUsersController::class, 'sendOtp']);
     Route::get('get_user_subscription_data/{id}',[ManageUsersController::class, 'getUserSubscriptionData']);
     Route::post('set_user_subscription_data',[ManageUsersController::class, 'updateUserSubscription']);
-    Route::post('send_company_close_account_request',[ManageUsersController::class, 'closeAccountRequest']);
+    Route::post('delete_user_subscription_data',[ManageUsersController::class, 'deleteUserSubscription']);
+    Route::post('send_company_close_account_request',[CompanyController::class, 'closeCompany']);
 
 
     Route::get('holidays/{year?}', [HolidaysController::class, 'index']);
