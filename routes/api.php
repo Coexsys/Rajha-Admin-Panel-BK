@@ -95,6 +95,7 @@ Route::middleware('auth:api')->group( function () {
 Route::get('/access-token', [ZohoController::class, 'getAccessToken']); // To handle OAuth callback
 
 Route::get('/plans', [ZohoController::class, 'showPlans']);
+Route::get('/get_zoho_plans', [ZohoController::class, 'getUpdatedPlans']);
 Route::get('/subscriptions', [ZohoController::class, 'showSubscriptions']);
 
 

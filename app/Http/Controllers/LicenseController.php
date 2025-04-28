@@ -261,7 +261,7 @@ class LicenseController extends Controller
         return response()->json([
             "succ" => $succ,
             "next_billing_date" => $next_billing_date,
-            "amount" => $amount,
+            "amount" => number_format($amount, 2),
             "card_type" => $card_type,
             "card_number" => $card_number,
             "card_expiry_date" => $card_expiry_date,

@@ -37,7 +37,7 @@ class SubscriptionController extends BaseController
 
         $user = Auth::user();
         $company_id = $user->company_id;
-        $redirectUrl = env('UI_URL') . '/dashboard';
+        $redirectUrl = env('HOME_PAGE');
 
         try {
             // Fetch the current subscription
@@ -64,7 +64,7 @@ class SubscriptionController extends BaseController
             // Determine the redirect URL
             if ($user->company && $user->company->account_status === "Active") {
                 // $redirect_url = env('UI_URL') . '/?hostedpage=true';
-                $redirect_url = env('UI_URL');
+                $redirect_url = env('HOME_PAGE');
             }
 
             // $subscription = Subscription::where('user_id', $user->id)->first();
@@ -119,28 +119,28 @@ class SubscriptionController extends BaseController
             $accessToken = $zohoService->refreshAccessToken();
             $hostedPageDetails = $zohoService->getHostedPageDetails($accessToken, $id);
             if ($hostedPageDetails['code'] === 0) {
-                // Update user and subscription details
-                $user->is_try_buy = "Buy";
-                $user->user_type = "Buy";
-                $user->save();
-                DB::table('cxs_licensed_products')
-                // ->where('user_id', $user->id)
-                ->where('company_id', $company_id)
-                ->update([
-                    "trial_ends_at" => "",
-                    "plan_name" => $hostedPageDetails["data"]["subscription"]["plan"]["name"],
-                    "plan_code" => $hostedPageDetails["data"]["subscription"]["plan"]["plan_code"],
-                    "hostedpage_id" => $hostedPageDetails["hostedpage_id"],
-                    "account_status" => "active",
-                    "zoho_subscription_status" => "live",
-                    "trial_remaining_days" => ""
-                ]);
+                // // Update user and subscription details
+                // $user->is_try_buy = "Buy";
+                // $user->user_type = "Buy";
+                // $user->save();
+                // DB::table('cxs_licensed_products')
+                // // ->where('user_id', $user->id)
+                // ->where('company_id', $company_id)
+                // ->update([
+                //     "trial_ends_at" => "",
+                //     "plan_name" => $hostedPageDetails["data"]["subscription"]["plan"]["name"],
+                //     "plan_code" => $hostedPageDetails["data"]["subscription"]["plan"]["plan_code"],
+                //     "hostedpage_id" => $hostedPageDetails["hostedpage_id"],
+                //     "account_status" => "active",
+                //     "zoho_subscription_status" => "live",
+                //     "trial_remaining_days" => ""
+                // ]);
 
                 return response()->json([
                     'success' => true,
                     // 'user' => $user,
                     'hostedpage_details' => $hostedPageDetails,
-                    'message' => 'Subscription has been updated successfully.'
+                    'message' => 'Your trial period ends on '. $hostedPageDetails["data"]["subscription"]["trial_ends_at"].' after which your card will be charged. However, you will not be charged if you cancel before the trial period ends.'
                 ]);
             } else {
                 return response()->json(['error' => 'Failed to fetch hosted page details.'], 400);
@@ -154,7 +154,7 @@ class SubscriptionController extends BaseController
     {
         $succ = 0;
         $msg = "An unexpected error occurred.";
-        $redirect_url = env('UI_URL') . '/dashboard';
+        $redirect_url = env('HOME_PAGE');
 
         try {
             // Get the logged-in user
@@ -195,7 +195,7 @@ class SubscriptionController extends BaseController
 
             // Determine the redirect URL
             if ($user->company && $user->company->account_status === "Active") {
-                $redirect_url = env('UI_URL') . '/?bnl=true';
+                $redirect_url = env('HOME_PAGE') . '/?bnl=true';
             }
 
             // Prepare the payload

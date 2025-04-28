@@ -26,31 +26,67 @@ class ZohoController extends Controller
         return view('zoho-plans', compact('plans'));
 
     }
-
     public function showPlans()
     {
+        $filePath = storage_path('app/zoho-plans.json');
+        
+        // Check if file exists and contains valid data
+        if (file_exists($filePath)) {
+            $fileContent = file_get_contents($filePath);
+            $activePlans = json_decode($fileContent, true);
+            
+            // If file exists and has valid JSON data, return it
+            if ($activePlans && !empty($activePlans)) {
+                return  $activePlans;
+            }
+        }
+        
+        // If file doesn't exist or has invalid/empty data, fetch from Zoho
         $accessToken = $this->zohoService->refreshAccessToken();
-        // $accessToken = Session::get('token');
-        // $token = "Bearer $accessToken";
-        // $this->client = new Client([
-        //     'base_uri' => 'https://www.zohoapis.com/billing/v1/',
-        //     'headers' => [
-        //         'Authorization' => $token,
-        //         // 'Content-Type'  => 'application/json',
-        //         'Accept'        => 'application/json',
-        //         'X-com-zoho-subscriptions-organizationid' => '861764384'
-        //     ],
-        //     'verify' => false, // Disable SSL verification
-        // ]);
-        // $response = $this->client->get('plans');
-        // $plans = json_decode($response->getBody(), true);
         $plans = $this->zohoService->getPlans($accessToken);
-        // Filter active plans (assuming active plans have a status field)
+        
+        // Filter active plans (excluding PROMO plans)
         $activePlans = array_filter($plans['plans'], function ($plan) {
-            return $plan['status'] === 'active'; // Adjust based on actual response
+            return ($plan['status'] === 'active' && $plan['plan_code'] != "PROMO");
         });
+        
+        // Make sure storage directory exists
+        $storageDir = storage_path('app');
+        if (!file_exists($storageDir)) {
+            mkdir($storageDir, 0755, true);
+        }
+        
+        // Store active plans in JSON file
+        $jsonData = json_encode($activePlans, JSON_PRETTY_PRINT);
+        file_put_contents($filePath, $jsonData);
+        
         return $activePlans;
-        // return view('zoho-plans', compact('plans'));
+    }
+
+    public function getUpdatedPlans()
+    {
+        $filePath = storage_path('app/zoho-plans.json');
+        
+        // If file doesn't exist or has invalid/empty data, fetch from Zoho
+        $accessToken = $this->zohoService->refreshAccessToken();
+        $plans = $this->zohoService->getPlans($accessToken);
+        
+        // Filter active plans (excluding PROMO plans)
+        $activePlans = array_filter($plans['plans'], function ($plan) {
+            return ($plan['status'] === 'active' && $plan['plan_code'] != "PROMO");
+        });
+        
+        // Make sure storage directory exists
+        $storageDir = storage_path('app');
+        if (!file_exists($storageDir)) {
+            mkdir($storageDir, 0755, true);
+        }
+        
+        // Store active plans in JSON file
+        $jsonData = json_encode($activePlans, JSON_PRETTY_PRINT);
+        file_put_contents($filePath, $jsonData);
+        
+        return $activePlans;
     }
 
     

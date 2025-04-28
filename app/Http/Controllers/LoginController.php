@@ -294,44 +294,48 @@ class LoginController extends Controller
     private function checkAdminSubscription($user)
     {
         try {
-            if ($user->user_type == "Try") {
-                $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
-                if (!$subscriptionDetails) {
-                    throw new \Exception('No subscription assigned. Please contact the site administrator.');
-                }
-                $subscriptionId = $subscriptionDetails->subscription_id;
-                $zohoService = new ZohoService();
-                $accessToken = $zohoService->refreshAccessToken();
-
-                $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
-                if (!isset($subscription['subscription']['status'])) {
-                    throw new \Exception("Subscription status is not available. Please try again later.", 400);
-                }
-                $subscription = $subscription['subscription'];
-                $status = $subscription['status'];
-                switch ($status) {
-                    case 'live':
-                        $user['is_trial'] = false;
-                        $this->postUpdatesOnUpgradeSubscription($subscription, $user);
-                        break;
-
-                    case 'trial':
-                        $user['is_trial'] = true;
-                        $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
-                        break;
-
-                    case 'trial_expired':
-                    case 'expired':
-                        $user['is_trial'] = true;
-                        $user['trial_remaining_days'] = 0;
-                        throw new \Exception("Your trial has expired. Please upgrade your subscription.", 403);
-
-                    default:
-                        throw new \Exception("Invalid subscription status: {$status}", 400);
-                }
-            } else {
-                $user['is_trial'] = false;
+            $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+            if (!$subscriptionDetails) {
+                throw new \Exception('No subscription assigned. Please contact the site administrator.');
             }
+            $subscriptionId = $subscriptionDetails->subscription_id;
+            $zohoService = new ZohoService();
+            $accessToken = $zohoService->refreshAccessToken();
+
+            $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
+            if (!isset($subscription['subscription']['status'])) {
+                throw new \Exception("Subscription status is not available. Please try again later.", 400);
+            }
+            $subscription = $subscription['subscription'];
+                if ($user->user_type == "Try") {
+                    $status = $subscription['status'];
+                    switch ($status) {
+                        case 'live':
+                            $user['is_trial'] = false;
+                            $this->postUpdatesOnUpgradeSubscription($subscription, $user);
+                            break;
+
+                        case 'trial':
+                            $user['is_trial'] = true;
+                            $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
+                            break;
+
+                        case 'trial_expired':
+                        case 'expired':
+                            $user['is_trial'] = true;
+                            $user['trial_remaining_days'] = 0;
+                            throw new \Exception("Your trial has expired. Please upgrade your subscription.", 403);
+
+                        default:
+                            throw new \Exception("Invalid subscription status: {$status}", 400);
+                    }
+                } else {
+                    $user['is_trial'] = false;
+                    $license = DB::table('cxs_manage_licenses')->where('subscription_id', $subscription['subscription_id'])->first();
+                    if ($license && $license->total_licenses == 0) {
+                        $this->postUpdatesOnUpgradeSubscription($subscription, $user);
+                    }
+                }
 
         } catch (\Exception $e) {
             throw new \Exception($e->getMessage(), $e->getCode() ?: 500);
@@ -481,7 +485,6 @@ class LoginController extends Controller
             ->where('id', $companyId)
             ->value('company_name');
         $license = DB::table('cxs_manage_licenses')->where('subscription_id', $subscriptionDetails['subscription_id'])->first();
-
         if (!$license) {
             $totalLicenses = $subscriptionDetails["plan"]["quantity"];
             $licenseData = [

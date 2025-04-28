@@ -76,6 +76,7 @@ class SignUpController extends Controller
                 'company_name' => 'required|string|max:255|unique:cxs_company',
                 'email' => 'required|string|email|max:255|unique:cxs_user',
                 'plan' => 'required|string',
+                'licenses' => 'required|integer|min:5',
             ]);
 
             if ($validator->fails()) {
@@ -86,7 +87,10 @@ class SignUpController extends Controller
             $domain = $domain_arr[1];
             $data = [
                 "customer" => ["display_name" => $display_name, "company_name" => $request->company_name, "email" => $request->email],
-                "plan" => ["plan_code" => $request->plan],
+                "plan" => [
+                    "plan_code" => $request->plan,
+                    "quantity" => $request->licenses // Add licenses as quantity in the plan
+                ],
                 "auto_collect" => false,
                 "trial_days" => 14
             ];
