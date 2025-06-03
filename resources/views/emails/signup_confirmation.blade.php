@@ -84,7 +84,7 @@
 					</tr>
 					<tr>
 						<td style=" padding: 5px 5px;text-align: left;">Trial Period:</td>
-						<td style=" padding: 5px 5px;text-align: left;">14 days</td>
+						<td style=" padding: 5px 5px;text-align: left;">{{ $userDetails['trial_remaining_days'] }}  days</td>
 					</tr>
 					<tr>
 						<td style=" padding: 5px 5px;text-align: left;">Trial Expires on:</td>

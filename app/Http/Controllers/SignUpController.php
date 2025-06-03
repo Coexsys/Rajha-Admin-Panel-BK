@@ -91,23 +91,33 @@ class SignUpController extends Controller
                     "plan_code" => $request->plan,
                     "quantity" => $request->licenses // Add licenses as quantity in the plan
                 ],
-                "auto_collect" => false,
-                "trial_days" => 14
+                "auto_collect" => true,
+                "billing_cycles" => 1, // This makes it non-renewing
+                // "trial_days" => 14
             ];
             $accessToken = $this->zohoService->refreshAccessToken();
             /*************Create Subscription*************/
             $subscription_data = $this->zohoService->createSubscription($accessToken, $data);
-            // $error = $subscription_data->getData();
-            // if($error->code == 400){
-            //     return response()->json(['error' => $error->error], 400);
-            // }
+            $resultArray = json_decode(json_encode($subscription_data), true); // Convert to array
+            if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+                $create_user = $this->createZoho($subscription_data['subscription']);
 
-            $create_user = $this->createZoho($subscription_data['subscription']);
+            } else {
+                $responseData = json_decode($resultArray['original']['response'], true);
+
+                // Extract the "message"
+                $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+                return response()->json([
+                    'error' => 'Failed to create Subscription',
+                    'message' => $invalidCardMessage
+                ], 400);
+            }
+
 
             return response()->json(['subscription_details' => $subscription_data['subscription']['subscription_id']], 200);
         } catch (QueryException $e) {
             // Log the SQL error for debugging
-            \Log::error($e->getMessage());
+            Log::error($e->getMessage());
 
             // Return a user-friendly response
             return response()->json(['message' => $e->getMessage()], 500);

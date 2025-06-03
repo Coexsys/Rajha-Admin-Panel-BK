@@ -113,11 +113,14 @@ class ZohoService
                 ],
             ]);
             return json_decode($response->getBody(), true);
-        } catch (\Exception $e) {
+        } catch (RequestException $e) {
+            Log::error('Failed to reactive Subscription' . $e->getMessage());
+            // Handle the error
             return response()->json([
-                'error' => 'Unable to get subscription',
+                'error' => 'Failed to reactive Subscription',
                 'message' => $e->getMessage(),
                 'code' => $e->getCode(),
+                'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
             ], $e->getCode());
         }
     }
@@ -168,6 +171,33 @@ class ZohoService
             // Handle the error
             return response()->json([
                 'error' => 'Failed to generate hosted page',
+                'message' => $e->getMessage(),
+                'code' => $e->getCode(),
+                'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null
+            ], $e->getCode());
+        }
+    }
+    public function reactiveSubscription($accessToken, $subscription_id, $data)
+    {
+        $token = "Bearer  $accessToken";
+        // Endpoint to create a subscription
+        try {
+            $response = $this->client->post("subscriptions/{$subscription_id}/reactivate", [
+                'json' => $data,
+                'headers' => [
+                    'Authorization' => $token,
+                    'Content-Type' => 'application/json',
+                    'Accept' => 'application/json',
+                    'X-com-zoho-subscriptions-organizationid' => env('ZOHO_ORGANIZATION_ID')
+                ],
+            ]);
+            // dd($response);
+            return json_decode($response->getBody(), true);
+        } catch (RequestException $e) {
+            Log::error('Failed to reactive Subscription' . $e->getMessage());
+            // Handle the error
+            return response()->json([
+                'error' => 'Failed to reactive Subscription',
                 'message' => $e->getMessage(),
                 'code' => $e->getCode(),
                 'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null

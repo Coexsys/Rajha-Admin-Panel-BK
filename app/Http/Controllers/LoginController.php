@@ -104,13 +104,13 @@ class LoginController extends Controller
             ], 400);
         }
         // Check user status
-        if ($user->user_status !== 'Active') {
-            return response()->json([
-                'name' => 'Bad Request',
-                'target' => 'email',
-                'message' => 'Account is not active. Please contact administrator.'
-            ], 400);
-        }
+        // if ($user->user_status !== 'Active') {
+        //     return response()->json([
+        //         'name' => 'Bad Request',
+        //         'target' => 'email',
+        //         'message' => 'Account is not active. Please contact administrator.'
+        //     ], 400);
+        // }
         if (!Hash::check($password, $user->password)) {
             return response()->json([
                 'name' => 'Bad Request',
@@ -205,7 +205,7 @@ class LoginController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'An error occurred while fetching subscription or license details.',
+                'message' => 'Please contact administrator.',
                 'error' => $e->getMessage(),
             ], 500);
         }
@@ -307,35 +307,71 @@ class LoginController extends Controller
                 throw new \Exception("Subscription status is not available. Please try again later.", 400);
             }
             $subscription = $subscription['subscription'];
-                if ($user->user_type == "Try") {
-                    $status = $subscription['status'];
-                    switch ($status) {
-                        case 'live':
-                            $user['is_trial'] = false;
-                            $this->postUpdatesOnUpgradeSubscription($subscription, $user);
-                            break;
-
-                        case 'trial':
-                            $user['is_trial'] = true;
-                            $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
-                            break;
-
-                        case 'trial_expired':
-                        case 'expired':
-                            $user['is_trial'] = true;
-                            $user['trial_remaining_days'] = 0;
-                            throw new \Exception("Your trial has expired. Please upgrade your subscription.", 403);
-
-                        default:
-                            throw new \Exception("Invalid subscription status: {$status}", 400);
-                    }
-                } else {
-                    $user['is_trial'] = false;
-                    $license = DB::table('cxs_manage_licenses')->where('subscription_id', $subscription['subscription_id'])->first();
-                    if ($license && $license->total_licenses == 0) {
-                        $this->postUpdatesOnUpgradeSubscription($subscription, $user);
-                    }
+            // dd($subscription);
+            if (isset($subscription['trial_remaining_days']) && $subscription['trial_remaining_days'] == 0) {
+                if (isset($subscription['status']) && $subscription['status'] == 'trial' && !isset($subscription['card'])) {
+                    throw new \Exception("Valid credit card information is required.", 403);
                 }
+                if (isset($subscription['status']) && in_array($subscription['status'], ['trial_expired', 'expired']) && !isset($subscription['card'])) {
+                    $user->user_status = "Inactive";
+                    $user->save();
+                    throw new \Exception("Your 14 days trial has expired.", 403);
+                }
+                
+                
+                // if (!isset($subscription['card'])) {
+                //     $user->user_status = "Inactive";
+                //     $user->save();
+                //     throw new \Exception("Your 14 days trial has expired.", 403);
+
+                // }
+            }
+
+            // if ($user->user_type == "Try") {
+            $status = $subscription['status'];
+            switch ($status) {
+                case 'live':
+                    if ($user->user_status == "Inactive") {
+                        $user->user_status = "Active";
+                        $user->save();
+                    }
+
+                    $user['is_trial'] = false;
+                    if (!isset($subscription['card'])) {
+                        throw new \Exception("Valid credit card information is required.", 403);
+                    }
+                    $this->postUpdatesOnUpgradeSubscription($subscription, $user);
+                    break;
+
+                case 'trial':
+                    $user['is_trial'] = true;
+                    $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
+                    break;
+
+                case 'trial_expired':
+                case 'expired':
+                    $user->user_status = "Inactive";
+                    $user->save();
+                    $user['is_trial'] = true;
+                    $user['trial_remaining_days'] = 0;
+                    throw new \Exception("Your 14 days trial has expired.", 403);
+                case 'cancelled':
+                    $user->user_status = "Inactive";
+                    $user->save();
+                    $user['is_trial'] = true;
+                    $user['trial_remaining_days'] = 0;
+                    throw new \Exception("Your Subscription had been Cancelled.", 403);
+
+                default:
+                    throw new \Exception("Invalid subscription status: {$status}", 400);
+            }
+            if ($user->user_type == "Buy") {
+                $user['is_trial'] = false;
+                $license = DB::table('cxs_manage_licenses')->where('subscription_id', $subscription['subscription_id'])->first();
+                if ($license && $license->total_licenses == 0) {
+                    $this->postUpdatesOnUpgradeSubscription($subscription, $user);
+                }
+            }
 
         } catch (\Exception $e) {
             throw new \Exception($e->getMessage(), $e->getCode() ?: 500);
@@ -497,10 +533,10 @@ class LoginController extends Controller
                 'subscription_number' => $subscriptionDetails["subscription_number"],
                 'pgw_confirmation' => "",
                 'creditnote_id' => "",
-                'last_billing_at' =>  empty($last_billing_at) ? null : $last_billing_at,
-                'next_billing_at' => $subscriptionDetails["next_billing_at"],
+                'last_billing_at' => empty($last_billing_at) ? null : $last_billing_at,
+                'next_billing_at' =>  empty($subscriptionDetails["next_billing_at"]) ? null : $subscriptionDetails["next_billing_at"],
                 'invoice_type' => "invoice",
-                'trx_number' => isset($subscriptionDetails["child_invoice_id"]) ? $subscriptionDetails["child_invoice_id"] : "" ,
+                'trx_number' => isset($subscriptionDetails["child_invoice_id"]) ? $subscriptionDetails["child_invoice_id"] : "",
                 'total_licenses' => $subscriptionDetails["plan"]["quantity"],
                 'licenses_available' => $totalLicenses - 1,
                 'licenses_used' => 1,

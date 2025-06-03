@@ -76,7 +76,7 @@ Route::middleware('auth:api')->group( function () {
     Route::post('holidays/edit/{id}', [HolidaysController::class, 'update']);
     Route::delete('holidays/delete/{id}', [HolidaysController::class, 'destroy']);
 
-    Route::post('/upgrade-subscription', [SubscriptionController::class, 'upgradeSubscription']);
+    Route::post('/upgrade-subscription', [SubscriptionController::class, 'upgradeSubscription'])->name('upgrade.subscription');
     Route::get('/hostedpage/{id}', [SubscriptionController::class, 'fetchHostedPageDetails']);
     Route::post('/update-subscription-card', [SubscriptionController::class, 'updateSubscriptionCard']);
 
@@ -97,6 +97,10 @@ Route::get('/access-token', [ZohoController::class, 'getAccessToken']); // To ha
 Route::get('/plans', [ZohoController::class, 'showPlans']);
 Route::get('/get_zoho_plans', [ZohoController::class, 'getUpdatedPlans']);
 Route::get('/subscriptions', [ZohoController::class, 'showSubscriptions']);
+Route::post('/update-card-details', [SubscriptionController::class, 'updateCardDetails']);
+Route::post('/reactivate-subscription', [SubscriptionController::class, 'reactivateSubscription']);
+
+
 
 
 
