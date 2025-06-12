@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Http;
 use App\Services\ZohoService;
 use DB;
+use Log;
 
 class SubscriptionController extends BaseController
 {
@@ -21,20 +22,6 @@ class SubscriptionController extends BaseController
 
     public function upgradeSubscription(Request $request)
     {
-
-        // $validator = Validator::make($request->all(), [
-        //     'card_number' => 'required|numeric',
-        //     'expiry_date' => 'required|date_format:m/y',
-        //     'cvv' => 'required|numeric|digits_between:3,4'
-        // ]);
-
-        // if ($validator->fails()) {
-        //     return response()->json([
-        //         'success' => false,
-        //         'message' => $validator->errors()->first()
-        //     ], 400);
-        // }
-
         $user = Auth::user();
         $company_id = $user->company_id;
         $redirectUrl = env('HOME_PAGE');
@@ -70,10 +57,16 @@ class SubscriptionController extends BaseController
 
             // $subscription = Subscription::where('user_id', $user->id)->first();
 
-            $data = [
-                'subscription_id' => $subscriptionId,
-                'redirect_url' => $redirect_url
-            ];
+            // $data = [
+            //     'subscription_id' => $subscriptionId,
+            //     'redirect_url' => $redirect_url
+            // ];
+            $data = [ 'subscription_id' => $subscriptionId,
+            'plan' => [
+                "plan_code" => $plan_code,
+                // 'billing_cycles' => -1
+            ],];
+            
             // dd($data);
             // Prepare Zoho API request
             $zohoService = new ZohoService();
@@ -101,7 +94,7 @@ class SubscriptionController extends BaseController
             }
 
         } catch (\Exception $e) {
-            \Log::error('Subscription Upgrade Error: ' . $e->getMessage());
+            Log::error('Subscription Upgrade Error: ' . $e->getMessage());
 
             return response()->json([
                 'success' => false,
@@ -148,7 +141,7 @@ class SubscriptionController extends BaseController
             }
             $data = [
                 'subscription_id' => $subscriptionId,
-                'plan' =>[
+                'plan' => [
                     "plan_code" => $plan_code,
                     'billing_cycles' => -1
                 ],
@@ -180,117 +173,7 @@ class SubscriptionController extends BaseController
                 ], 400);
             }
         } catch (\Exception $e) {
-            \Log::error('Subscription Upgrade Error: ' . $e->getMessage());
-
-            return response()->json([
-                'success' => false,
-                'message' => 'An unexpected error occurred'
-            ], 500);
-        }
-    }
-
-    public function reactivateSubscription(Request $request)
-    {
-
-        $email = $request->input('email');
-        $user = CxsUser::where('email', $email)->first();
-
-        $company_id = $user->company_id;
-        $redirectUrl = env('HOME_PAGE');
-
-        try {
-            // Fetch the current subscription
-            $licenseProduct = DB::table('cxs_licensed_products')
-                ->where('user_id', $user->id)
-                ->where('company_id', $company_id)
-                ->first();
-            if (!$licenseProduct) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "No licensed products found for the user.",
-                ], 404);
-            }
-
-            $subscriptionId = $licenseProduct->subscription_id;
-            $plan_code = $licenseProduct->plan_code;
-
-            if (!$subscriptionId) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'No active subscription found'
-                ], 400);
-            }
-
-            // Determine the redirect URL
-            if ($user->company && $user->company->account_status === "Active") {
-                // $redirect_url = env('UI_URL') . '/?hostedpage=true';
-                $redirect_url = env('HOME_PAGE');
-            }
-
-            // Prepare Zoho API request
-            $zohoService = new ZohoService();
-            $accessToken = $zohoService->refreshAccessToken();
-            
-            $activatedata = [
-                'reactivate_from' => "now",
-                'billing_cycle' => -1
-            ];
-            $data = [
-                'subscription_id' => $subscriptionId,
-                'plan' =>[
-                    "plan_code" => $plan_code,
-                    'billing_cycles' => -1
-                ],
-                'redirect_url' => $redirect_url
-            ];
-
-            $reactiveSubscription = $zohoService->reactiveSubscription($accessToken, $subscriptionId, $activatedata);
-
-            // $subscriptionDetails = $zohoService->upgradeSubscription($accessToken, $data);
-            // dd($reactiveSubscription);
-            $resultArray = json_decode(json_encode($reactiveSubscription), true); // Convert to array
-            if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
-                // $data = [
-                //     'subscription_id' => $subscriptionId,
-                //     'redirect_url' => $redirect_url
-                // ];
-                return response()->json([
-                    'success' => true,
-                    // 'user' => $user,
-                    // 'hostedpage_url' => $subscriptionDetails['hostedpage']['url'],
-                    'message' => 'Subscription reactivated.'
-                ]);
-                // $subscriptionDetails = $zohoService->updateCardDetails($accessToken, $data);
-                // $resultArray = json_decode(json_encode($subscriptionDetails), true); // Convert to array
-                // if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
-                //     return response()->json([
-                //         'success' => true,
-                //         // 'user' => $user,
-                //         'hostedpage_url' => $subscriptionDetails['hostedpage']['url'],
-                //         'message' => 'Hosted page has been created successfully.'
-                //     ]);
-                // } else {
-                //     $responseData = json_decode($resultArray['original']['response'], true);
-
-                //     // Extract the "message"
-                //     $invalidCardMessage = $responseData['message'] ?? 'Message not found';
-                //     return response()->json([
-                //         'error' => 'Failed to create Hosted page',
-                //         'message' => $invalidCardMessage
-                //     ], 400);
-                // }
-
-            } else {
-                $responseData = json_decode($resultArray['original']['response'], true);
-                // Extract the "message"
-                $invalidCardMessage = $responseData['message'] ?? 'Message not found';
-                return response()->json([
-                    'error' => 'Failed to reactive Subscription',
-                    'message' => $invalidCardMessage
-                ], 400);
-            }
-        } catch (\Exception $e) {
-            \Log::error('Subscription Reactive Error: ' . $e->getMessage());
+            Log::error('Subscription Upgrade Error: ' . $e->getMessage());
 
             return response()->json([
                 'success' => false,
@@ -410,7 +293,7 @@ class SubscriptionController extends BaseController
             }
         } catch (\Exception $e) {
             // Log the exception for debugging
-            \Log::error('Error updating card details: ' . $e->getMessage());
+            Log::error('Error updating card details: ' . $e->getMessage());
 
             // Return a user-friendly error message
             return response()->json([

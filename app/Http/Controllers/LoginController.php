@@ -308,24 +308,26 @@ class LoginController extends Controller
             }
             $subscription = $subscription['subscription'];
             // dd($subscription);
-            if (isset($subscription['trial_remaining_days']) && $subscription['trial_remaining_days'] == 0) {
-                if (isset($subscription['status']) && $subscription['status'] == 'trial' && !isset($subscription['card'])) {
-                    throw new \Exception("Valid credit card information is required.", 403);
-                }
-                if (isset($subscription['status']) && in_array($subscription['status'], ['trial_expired', 'expired']) && !isset($subscription['card'])) {
-                    $user->user_status = "Inactive";
-                    $user->save();
-                    throw new \Exception("Your 14 days trial has expired.", 403);
-                }
-                
-                
-                // if (!isset($subscription['card'])) {
-                //     $user->user_status = "Inactive";
-                //     $user->save();
-                //     throw new \Exception("Your 14 days trial has expired.", 403);
+            // if ( $subscription['status'] === 'trial' && $subscription['trial_remaining_days'] === 1 && !isset($subscription['card'])) {
+            //     throw new \Exception("You have 1 day remaining in your trial. Please add a credit card to continue using the service.", 403);
 
-                // }
-            }
+            // }
+    
+            // if (isset($subscription['trial_remaining_days']) && $subscription['trial_remaining_days'] == 0) {
+            //     if (isset($subscription['status']) && in_array($subscription['status'], ['trial_expired', 'expired', 'trial']) && !isset($subscription['card'])) {
+            //         $user->user_status = "Inactive";
+            //         $user->save();
+            //         throw new \Exception("Your 14 days trial has expired.", 403);
+            //     }
+                
+                
+            //     // if (!isset($subscription['card'])) {
+            //     //     $user->user_status = "Inactive";
+            //     //     $user->save();
+            //     //     throw new \Exception("Your 14 days trial has expired.", 403);
+
+            //     // }
+            // }
 
             // if ($user->user_type == "Try") {
             $status = $subscription['status'];
@@ -338,6 +340,7 @@ class LoginController extends Controller
 
                     $user['is_trial'] = false;
                     if (!isset($subscription['card'])) {
+                        $user['hasCard'] = false;
                         throw new \Exception("Valid credit card information is required.", 403);
                     }
                     $this->postUpdatesOnUpgradeSubscription($subscription, $user);
@@ -345,7 +348,16 @@ class LoginController extends Controller
 
                 case 'trial':
                     $user['is_trial'] = true;
-                    $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
+                    if(!isset($subscription['card'])){
+                        $user['hasCard'] = false;
+                    }
+                    if ( $subscription['trial_remaining_days'] === 1 && !isset($subscription['card'])) {
+                        throw new \Exception("You have 1 day remaining in your trial.", 403);
+                    }else if ( $subscription['trial_remaining_days'] === 0 && !isset($subscription['card'])) {
+                        throw new \Exception("This subscription cannot be updated as it is scheduled to renew today.", 403);
+                    }else {
+                        $user['trial_remaining_days'] = $subscription['trial_remaining_days'] ?? 0;
+                    }
                     break;
 
                 case 'trial_expired':
@@ -354,13 +366,13 @@ class LoginController extends Controller
                     $user->save();
                     $user['is_trial'] = true;
                     $user['trial_remaining_days'] = 0;
-                    throw new \Exception("Your 14 days trial has expired.", 403);
+                    throw new \Exception("Your Subscription had been Trial Expired.", 403);
                 case 'cancelled':
                     $user->user_status = "Inactive";
                     $user->save();
                     $user['is_trial'] = true;
                     $user['trial_remaining_days'] = 0;
-                    throw new \Exception("Your Subscription had been Cancelled.", 403);
+                    throw new \Exception("Your Subscription has been cancelled due to past due payments.  Please email to support@coexsys.com to reactivate your subscription", 403);
 
                 default:
                     throw new \Exception("Invalid subscription status: {$status}", 400);
