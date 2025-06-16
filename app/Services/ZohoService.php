@@ -114,10 +114,10 @@ class ZohoService
             ]);
             return json_decode($response->getBody(), true);
         } catch (RequestException $e) {
-            Log::error('Failed to reactive Subscription' . $e->getMessage());
+            Log::error('Failed to get Subscription' . $e->getMessage());
             // Handle the error
             return response()->json([
-                'error' => 'Failed to reactive Subscription',
+                'error' => 'Failed to get Subscription',
                 'message' => $e->getMessage(),
                 'code' => $e->getCode(),
                 'response' => $e->hasResponse() ? (string) $e->getResponse()->getBody() : null

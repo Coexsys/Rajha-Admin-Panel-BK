@@ -303,11 +303,21 @@ class LoginController extends Controller
             $accessToken = $zohoService->refreshAccessToken();
 
             $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
-            if (!isset($subscription['subscription']['status'])) {
-                throw new \Exception("Subscription status is not available. Please try again later.", 400);
+            $resultArray = json_decode(json_encode($subscription), true); // Convert to array
+            if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+                if (!isset($subscription['subscription']['status'])) {
+                    throw new \Exception("Subscription status is not available. Please try again later.", 400);
+                }
+                $subscription = $subscription['subscription'];
+
+            } else {
+                $responseData = json_decode($resultArray['original']['response'], true);
+
+                // Extract the "message"
+                $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+                throw new \Exception($invalidCardMessage, 400);
             }
-            $subscription = $subscription['subscription'];
-            // dd($subscription);
+            
             // if ( $subscription['status'] === 'trial' && $subscription['trial_remaining_days'] === 1 && !isset($subscription['card'])) {
             //     throw new \Exception("You have 1 day remaining in your trial. Please add a credit card to continue using the service.", 403);
 
@@ -342,6 +352,8 @@ class LoginController extends Controller
                     if (!isset($subscription['card'])) {
                         $user['hasCard'] = false;
                         throw new \Exception("Valid credit card information is required.", 403);
+                    }else {
+                        $user['hasCard'] = true;
                     }
                     $this->postUpdatesOnUpgradeSubscription($subscription, $user);
                     break;
@@ -350,6 +362,8 @@ class LoginController extends Controller
                     $user['is_trial'] = true;
                     if(!isset($subscription['card'])){
                         $user['hasCard'] = false;
+                    }else {
+                        $user['hasCard'] = true;
                     }
                     if ( $subscription['trial_remaining_days'] === 1 && !isset($subscription['card'])) {
                         throw new \Exception("You have 1 day remaining in your trial.", 403);
