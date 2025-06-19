@@ -76,7 +76,7 @@ Route::middleware('auth:api')->group( function () {
     Route::post('holidays/edit/{id}', [HolidaysController::class, 'update']);
     Route::delete('holidays/delete/{id}', [HolidaysController::class, 'destroy']);
 
-    Route::post('/upgrade-subscription', [SubscriptionController::class, 'upgradeSubscription'])->name('upgrade.subscription');
+    Route::post('/upgrade-subscription', [SubscriptionController::class, 'updateSubscription'])->name('upgrade.subscription');
     Route::get('/hostedpage/{id}', [SubscriptionController::class, 'fetchHostedPageDetails']);
     Route::post('/update-subscription-card', [SubscriptionController::class, 'updateSubscriptionCard']);
 

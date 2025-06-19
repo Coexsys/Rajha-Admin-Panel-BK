@@ -20,7 +20,7 @@ class SubscriptionController extends BaseController
         $this->zohoService = $zohoService;
     }
 
-    public function upgradeSubscription(Request $request)
+    public function updateSubscription(Request $request)
     {
         $user = Auth::user();
         $company_id = $user->company_id;
@@ -41,6 +41,7 @@ class SubscriptionController extends BaseController
 
             $subscriptionId = $licenseProduct->subscription_id;
             $plan_code = $licenseProduct->plan_code;
+            $plan_price = $licenseProduct->plan_price;
 
             if (!$subscriptionId) {
                 return response()->json([
@@ -62,9 +63,12 @@ class SubscriptionController extends BaseController
             //     'redirect_url' => $redirect_url
             // ];
             $data = [ 'subscription_id' => $subscriptionId,
+            'redirect_url' => $redirect_url,
             'plan' => [
                 "plan_code" => $plan_code,
-                // 'billing_cycles' => -1
+                "plan_price" => $plan_price,
+                "plan_description" => "",
+                'billing_cycles' => -1
             ],];
             
             // dd($data);
@@ -126,6 +130,7 @@ class SubscriptionController extends BaseController
 
             $subscriptionId = $licenseProduct->subscription_id;
             $plan_code = $licenseProduct->plan_code;
+            $plan_price = $licenseProduct->plan_price;
 
             if (!$subscriptionId) {
                 return response()->json([
@@ -139,19 +144,45 @@ class SubscriptionController extends BaseController
                 // $redirect_url = env('UI_URL') . '/?hostedpage=true';
                 $redirect_url = env('LOGIN_PAGE');
             }
-            $data = [
-                'subscription_id' => $subscriptionId,
-                'plan' => [
-                    "plan_code" => $plan_code,
-                    'billing_cycles' => -1
-                ],
-                'redirect_url' => $redirect_url
-            ];
+          
             // dd($data);
             // Prepare Zoho API request
             $zohoService = new ZohoService();
             $accessToken = $zohoService->refreshAccessToken();
-            $subscriptionDetails = $zohoService->upgradeSubscription($accessToken, $data);
+            $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
+            $resultArray = json_decode(json_encode($subscription), true); // Convert to array
+            if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+                if (!isset($subscription['subscription']['status'])) {
+                    throw new \Exception("Subscription status is not available. Please try again later.", 400);
+                }
+                $subscription = $subscription['subscription'];
+
+            } else {
+                $responseData = json_decode($resultArray['original']['response'], true);
+
+                // Extract the "message"
+                $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+                throw new \Exception($invalidCardMessage, 400);
+            }
+            if($subscription['status'] == 'live'){
+                $data = [
+                    "subscription_id" => $subscriptionId,
+                    "redirect_url" => $redirect_url,
+                ];
+                $subscriptionDetails = $zohoService->updateCardDetails($accessToken, $data);
+            }else {
+                $data = [
+                    'subscription_id' => $subscriptionId,
+                    'plan' => [
+                        "plan_code" => $plan_code,
+                        "plan_price" => $plan_price,
+                        "plan_description" => "",
+                        'billing_cycles' => -1
+                    ],
+                    'redirect_url' => $redirect_url
+                ];
+                $subscriptionDetails = $zohoService->upgradeSubscription($accessToken, $data);
+            }
             // dd($subscriptionDetails);
             $resultArray = json_decode(json_encode($subscriptionDetails), true); // Convert to array
             if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
