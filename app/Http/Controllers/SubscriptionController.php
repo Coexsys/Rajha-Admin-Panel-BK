@@ -67,8 +67,7 @@ class SubscriptionController extends BaseController
             'plan' => [
                 "plan_code" => $plan_code,
                 "plan_price" => $plan_price,
-                "plan_description" => "",
-                'billing_cycles' => -1
+                'billing_cycle' => -1
             ],];
             
             // dd($data);
@@ -107,111 +106,213 @@ class SubscriptionController extends BaseController
         }
     }
     public function updateCardDetails(Request $request)
-    {
+{
+    $email = $request->input('email');
+    $user = CxsUser::where('email', $email)->first();
 
-        $email = $request->input('email');
-        $user = CxsUser::where('email', $email)->first();
+    $company_id = $user->company_id;
+    $redirectUrl = env('HOME_PAGE');
 
-        $company_id = $user->company_id;
-        $redirectUrl = env('HOME_PAGE');
-
-        try {
-            // Fetch the current subscription
-            $licenseProduct = DB::table('cxs_licensed_products')
-                ->where('user_id', $user->id)
-                ->where('company_id', $company_id)
-                ->first();
-            if (!$licenseProduct) {
-                return response()->json([
-                    'success' => false,
-                    'message' => "No licensed products found for the user.",
-                ], 404);
-            }
-
-            $subscriptionId = $licenseProduct->subscription_id;
-            $plan_code = $licenseProduct->plan_code;
-            $plan_price = $licenseProduct->plan_price;
-
-            if (!$subscriptionId) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'No active subscription found'
-                ], 400);
-            }
-
-            // Determine the redirect URL
-            if ($user->company && $user->company->account_status === "Active") {
-                // $redirect_url = env('UI_URL') . '/?hostedpage=true';
-                $redirect_url = env('LOGIN_PAGE');
-            }
-          
-            // dd($data);
-            // Prepare Zoho API request
-            $zohoService = new ZohoService();
-            $accessToken = $zohoService->refreshAccessToken();
-            $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
-            $resultArray = json_decode(json_encode($subscription), true); // Convert to array
-            if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
-                if (!isset($subscription['subscription']['status'])) {
-                    throw new \Exception("Subscription status is not available. Please try again later.", 400);
-                }
-                $subscription = $subscription['subscription'];
-
-            } else {
-                $responseData = json_decode($resultArray['original']['response'], true);
-
-                // Extract the "message"
-                $invalidCardMessage = $responseData['message'] ?? 'Message not found';
-                throw new \Exception($invalidCardMessage, 400);
-            }
-            if($subscription['status'] == 'live'){
-                $data = [
-                    "subscription_id" => $subscriptionId,
-                    "redirect_url" => $redirect_url,
-                ];
-                $subscriptionDetails = $zohoService->updateCardDetails($accessToken, $data);
-            }else {
-                $data = [
-                    'subscription_id' => $subscriptionId,
-                    'plan' => [
-                        "plan_code" => $plan_code,
-                        "plan_price" => $plan_price,
-                        "plan_description" => "",
-                        'billing_cycles' => -1
-                    ],
-                    'redirect_url' => $redirect_url
-                ];
-                $subscriptionDetails = $zohoService->upgradeSubscription($accessToken, $data);
-            }
-            // dd($subscriptionDetails);
-            $resultArray = json_decode(json_encode($subscriptionDetails), true); // Convert to array
-            if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
-                return response()->json([
-                    'success' => true,
-                    // 'user' => $user,
-                    'hostedpage_url' => $subscriptionDetails['hostedpage']['url'],
-                    'message' => 'Hosted page has been created successfully.'
-                ]);
-
-            } else {
-                $responseData = json_decode($resultArray['original']['response'], true);
-
-                // Extract the "message"
-                $invalidCardMessage = $responseData['message'] ?? 'Message not found';
-                return response()->json([
-                    'error' => 'Failed to create Hosted page',
-                    'message' => $invalidCardMessage
-                ], 400);
-            }
-        } catch (\Exception $e) {
-            Log::error('Subscription Upgrade Error: ' . $e->getMessage());
-
+    try {
+        // Fetch the current subscription
+        $licenseProduct = DB::table('cxs_licensed_products')
+            ->where('user_id', $user->id)
+            ->where('company_id', $company_id)
+            ->first();
+        if (!$licenseProduct) {
             return response()->json([
                 'success' => false,
-                'message' => 'An unexpected error occurred'
-            ], 500);
+                'message' => "No licensed products found for the user.",
+            ], 404);
         }
+
+        $subscriptionId = $licenseProduct->subscription_id;
+        $plan_code = $licenseProduct->plan_code;
+        $plan_price = $licenseProduct->plan_price;
+
+        if (!$subscriptionId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No active subscription found'
+            ], 400);
+        }
+
+        // Determine the redirect URL with success parameter
+        if ($user->company && $user->company->account_status === "Active") {
+            // Add success parameter to indicate subscription upgrade
+            $redirect_url = env('LOGIN_PAGE');
+        }
+      
+        // Prepare Zoho API request
+        $zohoService = new ZohoService();
+        $accessToken = $zohoService->refreshAccessToken();
+        $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
+        $resultArray = json_decode(json_encode($subscription), true); // Convert to array
+        if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+            if (!isset($subscription['subscription']['status'])) {
+                throw new \Exception("Subscription status is not available. Please try again later.", 400);
+            }
+            $subscription = $subscription['subscription'];
+
+        } else {
+            $responseData = json_decode($resultArray['original']['response'], true);
+
+            // Extract the "message"
+            $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+            throw new \Exception($invalidCardMessage, 400);
+        }
+        
+        if($subscription['status'] == 'live'){
+            $data = [
+                "subscription_id" => $subscriptionId,
+                "redirect_url" => $redirect_url,
+            ];
+            $subscriptionDetails = $zohoService->updateCardDetails($accessToken, $data);
+        } else {
+            $data = [
+                'subscription_id' => $subscriptionId,
+                'plan' => [
+                    "plan_code" => $plan_code,
+                    "plan_price" => $plan_price,
+                    'billing_cycle' => -1
+                ],
+                'redirect_url' => $redirect_url
+            ];
+            $subscriptionDetails = $zohoService->upgradeSubscription($accessToken, $data);
+        }
+        
+        $resultArray = json_decode(json_encode($subscriptionDetails), true); // Convert to array
+        if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+            return response()->json([
+                'success' => true,
+                'hostedpage_url' => $subscriptionDetails['hostedpage']['url'],
+                'message' => 'Hosted page has been created successfully.'
+            ]);
+
+        } else {
+            $responseData = json_decode($resultArray['original']['response'], true);
+
+            // Extract the "message"
+            $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+            return response()->json([
+                'error' => 'Failed to create Hosted page',
+                'message' => $invalidCardMessage
+            ], 400);
+        }
+    } catch (\Exception $e) {
+        Log::error('Subscription Upgrade Error: ' . $e->getMessage());
+
+        return response()->json([
+            'success' => false,
+            'message' => 'An unexpected error occurred'
+        ], 500);
     }
+}
+    // public function updateCardDetails(Request $request)
+    // {
+
+    //     $email = $request->input('email');
+    //     $user = CxsUser::where('email', $email)->first();
+
+    //     $company_id = $user->company_id;
+    //     $redirectUrl = env('HOME_PAGE');
+
+    //     try {
+    //         // Fetch the current subscription
+    //         $licenseProduct = DB::table('cxs_licensed_products')
+    //             ->where('user_id', $user->id)
+    //             ->where('company_id', $company_id)
+    //             ->first();
+    //         if (!$licenseProduct) {
+    //             return response()->json([
+    //                 'success' => false,
+    //                 'message' => "No licensed products found for the user.",
+    //             ], 404);
+    //         }
+
+    //         $subscriptionId = $licenseProduct->subscription_id;
+    //         $plan_code = $licenseProduct->plan_code;
+    //         $plan_price = $licenseProduct->plan_price;
+
+    //         if (!$subscriptionId) {
+    //             return response()->json([
+    //                 'success' => false,
+    //                 'message' => 'No active subscription found'
+    //             ], 400);
+    //         }
+
+    //         // Determine the redirect URL
+    //         if ($user->company && $user->company->account_status === "Active") {
+    //             // $redirect_url = env('UI_URL') . '/?hostedpage=true';
+    //             $redirect_url = env('LOGIN_PAGE');
+    //         }
+          
+    //         // dd($data);
+    //         // Prepare Zoho API request
+    //         $zohoService = new ZohoService();
+    //         $accessToken = $zohoService->refreshAccessToken();
+    //         $subscription = $zohoService->getSelectedSubscriptions($accessToken, "subscriptions/{$subscriptionId}");
+    //         $resultArray = json_decode(json_encode($subscription), true); // Convert to array
+    //         if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+    //             if (!isset($subscription['subscription']['status'])) {
+    //                 throw new \Exception("Subscription status is not available. Please try again later.", 400);
+    //             }
+    //             $subscription = $subscription['subscription'];
+
+    //         } else {
+    //             $responseData = json_decode($resultArray['original']['response'], true);
+
+    //             // Extract the "message"
+    //             $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+    //             throw new \Exception($invalidCardMessage, 400);
+    //         }
+    //         if($subscription['status'] == 'live'){
+    //             $data = [
+    //                 "subscription_id" => $subscriptionId,
+    //                 "redirect_url" => $redirect_url,
+    //             ];
+    //             $subscriptionDetails = $zohoService->updateCardDetails($accessToken, $data);
+    //         }else {
+    //             $data = [
+    //                 'subscription_id' => $subscriptionId,
+    //                 'plan' => [
+    //                     "plan_code" => $plan_code,
+    //                     "plan_price" => $plan_price,
+    //                     'billing_cycle' => -1
+    //                 ],
+    //                 'redirect_url' => $redirect_url
+    //             ];
+    //             $subscriptionDetails = $zohoService->upgradeSubscription($accessToken, $data);
+    //         }
+    //         // dd($subscriptionDetails);
+    //         $resultArray = json_decode(json_encode($subscriptionDetails), true); // Convert to array
+    //         if (isset($resultArray["code"]) && $resultArray["code"] == "0") {
+    //             return response()->json([
+    //                 'success' => true,
+    //                 // 'user' => $user,
+    //                 'hostedpage_url' => $subscriptionDetails['hostedpage']['url'],
+    //                 'message' => 'Hosted page has been created successfully.'
+    //             ]);
+
+    //         } else {
+    //             $responseData = json_decode($resultArray['original']['response'], true);
+
+    //             // Extract the "message"
+    //             $invalidCardMessage = $responseData['message'] ?? 'Message not found';
+    //             return response()->json([
+    //                 'error' => 'Failed to create Hosted page',
+    //                 'message' => $invalidCardMessage
+    //             ], 400);
+    //         }
+    //     } catch (\Exception $e) {
+    //         Log::error('Subscription Upgrade Error: ' . $e->getMessage());
+
+    //         return response()->json([
+    //             'success' => false,
+    //             'message' => 'An unexpected error occurred'
+    //         ], 500);
+    //     }
+    // }
 
     public function fetchHostedPageDetails($id)
     {

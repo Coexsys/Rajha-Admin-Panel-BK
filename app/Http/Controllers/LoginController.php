@@ -5,26 +5,22 @@ use Illuminate\Http\Request;
 use App\Models\CxsUser;
 use App\Models\Company;
 use App\Models\Project;
-use Illuminate\Support\Facades\Auth;
 use Tymon\JWTAuth\Facades\JWTAuth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use App\Services\ZohoService;
 use App\Mail\ForgotPassword;
 use Illuminate\Support\Facades\Mail;  // Import the Mail facade
-use Illuminate\Support\Str;
 use Carbon\Carbon;
 use DateTime;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use App\Traits\GlobalVariablesTrait;
-use App\Mail\SendConfirmationMail;
 use App\Mail\LoginOtpMail;
 use Log;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Cache;
+use App\Models\LicensedProduct;
 
 
 

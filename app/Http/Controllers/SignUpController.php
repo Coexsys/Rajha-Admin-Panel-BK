@@ -92,7 +92,7 @@ class SignUpController extends Controller
                     "quantity" => $request->licenses // Add licenses as quantity in the plan
                 ],
                 "auto_collect" => true,
-                "billing_cycles" => 1, // This makes it non-renewing
+                "billing_cycles" => 120, // This makes it non-renewing
                 // "trial_days" => 14
             ];
             $accessToken = $this->zohoService->refreshAccessToken();
@@ -164,7 +164,7 @@ class SignUpController extends Controller
             return response()->json(['subscription_details' => $promotionSubscription['subscription']['subscription_id']], 200);
         } catch (QueryException $e) {
             // Log the SQL error for debugging
-            \Log::error($e->getMessage());
+            Log::error($e->getMessage());
 
             // Return a user-friendly response
             return response()->json(['message' => $e->getMessage()], 500);
