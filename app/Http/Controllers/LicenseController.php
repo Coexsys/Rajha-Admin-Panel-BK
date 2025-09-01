@@ -494,8 +494,8 @@ class LicenseController extends Controller
             'subscription_id' => $subscriptionId,
             'subscription_number' => $subscriptionNumber,
             'pgw_confirmation' => $pgwConfirmation,
-            'last_billing_at' => $lastBillingAt,
-            'next_billing_at' => $nextBillingAt,
+            'last_billing_at' => $lastBillingAt ?: null,
+            'next_billing_at' => $nextBillingAt ?: null,  // Convert empty string to null
             'invoice_type' => $invoiceType,
             'trx_number' => $trxNumber,
             'total_licenses' => $newTotalLicenses,
@@ -629,8 +629,8 @@ class LicenseController extends Controller
             'subscription_id' => $subscriptionId,
             'subscription_number' => $subscriptionNumber,
             'pgw_confirmation' => $pgwConfirmation,
-            'last_billing_at' => $lastBillingAt,
-            'next_billing_at' => $nextBillingAt,
+            'last_billing_at' => $lastBillingAt ?: null,
+            'next_billing_at' => $nextBillingAt ?: null,  // Convert empty string to null
             'invoice_type' => $invoiceType,
             'trx_number' => $trxNumber,
             'total_licenses' => $totalLicenses,

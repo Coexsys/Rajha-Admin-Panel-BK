@@ -15,7 +15,7 @@ class Support extends Model
     protected $guarded = ['message_id'];
 
     public $timestamps = false;
-    protected $fillable = ['subject','message','ticket_status', 'created_by', 'last_updated_by', 'creation_date', 'last_update_date', 'created_timezone', 'updated_timezone'];
+    protected $fillable = ['subject','message','ticket_status', 'created_by', 'last_updated_by', 'creation_date', 'last_update_date', 'created_timezone', 'updated_timezone', 'company_id'];
     protected $appends = ['created_with_timezone', 'last_update_with_timezone'];
 
          // Accessor for created_at to format it as desired

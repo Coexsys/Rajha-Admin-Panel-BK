@@ -12,6 +12,8 @@ use App\Http\Controllers\LicenseController;
 use App\Http\Controllers\TokenValidationController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\UserController;
+
 
 
 
@@ -90,6 +92,28 @@ Route::middleware('auth:api')->group( function () {
 
     Route::get('support', [SupportController::class, 'index']);
     Route::post('support', [SupportController::class, 'save']);
+
+    Route::prefix('users')->group(function () {
+        // Get paginated users list with filters
+        Route::get('/', [UserController::class, 'index']);
+        
+        // Export users data for CSV/Excel
+        Route::get('/export', [UserController::class, 'export']);
+        
+        // Get user statistics
+        Route::get('/stats', [UserController::class, 'stats']);
+        
+        // Get single user details
+        Route::get('/{id}', [UserController::class, 'show']);
+        
+        // Update user details
+        Route::put('/{id}', [UserController::class, 'update']);
+        Route::patch('/{id}', [UserController::class, 'update']);
+        
+        // Delete user
+        Route::delete('/{id}', [UserController::class, 'destroy']);
+    });
+
 
 });
 Route::get('/access-token', [ZohoController::class, 'getAccessToken']); // To handle OAuth callback

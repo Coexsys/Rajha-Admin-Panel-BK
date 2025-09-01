@@ -28,7 +28,10 @@ class SupportController extends BaseController
      */
     public function index()
     {
-        $supports = Support::select('message_id', 'subject', 'message', 'ticket_status', 'created_by', 'last_updated_by', 'creation_date', 'last_update_date', 'created_timezone', 'updated_timezone')->orderBy('message_id', 'DESC')->get();
+        $supports = Support::select('message_id', 'subject', 'message', 'ticket_status', 'created_by', 'last_updated_by', 'creation_date', 'last_update_date', 'created_timezone', 'updated_timezone')
+        ->where('company_id', Auth::user()->company_id)
+        ->orderBy('message_id', 'DESC')   
+        ->get();
         return $supports;
     }
     /**
@@ -54,6 +57,7 @@ class SupportController extends BaseController
         $current_date_time = $current_date->toDateTimeString();
         $input['subject'] = $request->subject;
         $input['message'] = $request->message;
+        $input['company_id'] = Auth::user()->company_id;
         $input['created_by'] = Auth::user()->email;
         $input['last_updated_by'] = Auth::user()->email;
         $input['creation_date'] = $current_date_time;

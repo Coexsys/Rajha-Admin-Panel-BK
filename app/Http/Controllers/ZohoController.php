@@ -37,6 +37,8 @@ class ZohoController extends Controller
             
             // If file exists and has valid JSON data, return it
             if ($activePlans && !empty($activePlans)) {
+                // return array_values($activePlans); //Production
+
                 return  $activePlans;
             }
         }

@@ -29,7 +29,7 @@ class HolidaysController extends BaseController
     {
         if ($year) {
             // Fetch data by ID
-            $Holidays = Holiday::where('holiday_year', $year)
+            $Holidays = Holiday::where('holiday_year', $year)->where('company_id', Auth::user()->company_id)
                 ->orderBy('holiday_id', 'DESC')->get()->map(function ($holiday) {
                     return [
                         'holiday_id' => $holiday->holiday_id,
@@ -53,6 +53,7 @@ class HolidaysController extends BaseController
         } else {
             // Fetch all data if no ID is provided
             $Holidays = Holiday::select('holiday_id', 'holiday_date', 'holiday_name', 'holiday_year', 'creation_date', 'created_by', 'last_updated_by', 'last_update_date', 'created_timezone', 'updated_timezone')
+            ->where('company_id', Auth::user()->company_id)
                 ->orderBy('holiday_id', 'DESC')->get();
             return $Holidays;
         }
