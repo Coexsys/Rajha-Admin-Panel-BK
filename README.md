@@ -1,15 +1,36 @@
-<h2>Hosted payment page redirect</h2>
+<h1>Company License Management System</h1>
 
-<p>This update modifies the behavior of the hosted payment page after a credit card (CC) is accepted:</p>
+<p>A simplified license management system where once a <strong>Company</strong> is registered, it automatically receives a <strong>single license</strong>. No further license purchase or removal is required. The Company Admin can then create <strong>unlimited users</strong> under their company.</p>
 
-<ol>
-  <li>Once a credit card is successfully added, the user is redirected back to the login page.</li>
-  <li>After logging in again, the following occurs:</li>
-  <ul>
-    <li>The subscription is updated with the newly provided credit card.</li>
-    <li>The credit card will be charged automatically at the end of the trial period.</li>
-    <li>The customer's credit card information will be displayed in the admin dashboard.</li>
-  </ul>
-</ol>
+<hr/>
 
-<p>This flow ensures that users authenticate again before the subscription is finalized, increasing security and data integrity.</p>
+<h2>🚀 Features</h2>
+<ul>
+  <li><strong>Single License Model</strong>
+    <ul>
+      <li>Each company receives a single license upon registration.</li>
+      <li>No need for Admins to add or remove licenses.</li>
+    </ul>
+  </li>
+  <li><strong>User Management</strong>
+    <ul>
+      <li>Admins can create unlimited users under their company.</li>
+      <li>Users are automatically linked to the company license.</li>
+      <li>Admins can deactivate or manage users as needed.</li>
+    </ul>
+  </li>
+  <li><strong>Company Isolation</strong>
+    <ul>
+      <li>Each company operates independently with its own license and users.</li>
+      <li>No overlap between companies.</li>
+    </ul>
+  </li>
+  <li><strong>Scalable Structure</strong>
+    <ul>
+      <li>Supports multiple companies with their own Admins and unlimited users.</li>
+      <li>Lightweight and easy to manage since no license purchasing system is required.</li>
+    </ul>
+  </li>
+</ul>
+
+<hr/>
