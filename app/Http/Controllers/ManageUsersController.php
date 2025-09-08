@@ -545,7 +545,30 @@ class ManageUsersController extends BaseController
             $data['creation_date'] = $currentTime;
             $data['created_timezone'] = $currentTimezone;
             $data['created_by'] = $currentUser->email;
-            DB::table('cxs_licensed_products_subscription')->insert($data);
+        //     DB::table('cxs_licensed_products_subscription')->insert($data);
+        //     $licensedProduct = DB::table('cxs_licensed_products')->where('user_id', $userId)->first();
+        //     if(!$licensedProduct) {
+        //         $licensedProduct = DB::table('cxs_licensed_products')->where('user_id', Auth::user()->id)->first();
+        //         $licensedProductArray = (array) $licensedProduct;
+        //         unset($licensedProductArray['user_id']); // This is crucial to avoid duplicate key error
+    
+        //         // Insert new record
+        //         $licensedProductArray['user_id'] = $userId;
+        //         // $licensedProductArray['plan_name'] = $planName;
+        //         // $licensedProductArray['plan_code'] = $planCode;
+        //         // $licensedProductArray['plan_code'] = $planCode;
+
+        //         $licensedProductArray['created_by'] = $currentUser->email;
+        //         $licensedProductArray['creation_date'] = $currentTime;
+        //         $licensedProductArray['created_timezone'] = $currentTimezone;
+        //         $licensedProductArray['last_udpated_by'] = $currentUser->email; // Note: your DB has a typo "udpated"
+        //         $licensedProductArray['last_update_date'] = $currentTime;
+        //         $licensedProductArray['updated_timezone'] = $currentTimezone;
+            
+        //         DB::table('cxs_licensed_products')->insert($licensedProductArray);
+
+        //     }
+
         }
     }
 
@@ -621,6 +644,9 @@ class ManageUsersController extends BaseController
                             ->where('plan_name', $plan_name)
                             ->where('plan_code', $plan_code)
                             ->delete();
+                        // DB::table('cxs_licensed_products')
+                        //     ->where('user_id', $user_id)
+                        //     ->delete();
 
                         // Update license count in manage licenses
                         $license = DB::table('cxs_manage_licenses')

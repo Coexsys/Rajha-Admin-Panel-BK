@@ -99,6 +99,14 @@ class LoginController extends Controller
                 'message' => 'Email does not exist'
             ], 400);
         }
+        $companyDetails = Company::where(['id'=> $user->company_id, 'account_status' => 'Active'])->first();
+        if ($companyDetails === null) {
+            return response()->json([
+                'name' => 'Bad Request',
+                'target' => 'email',
+                'message' => 'Company Status is inactive'
+            ], 400);
+        }
         // Check user status
         // if ($user->user_status !== 'Active') {
         //     return response()->json([
@@ -156,10 +164,6 @@ class LoginController extends Controller
         $keepSignIn = $request->input('rememberMe', '');
 
         $user = CxsUser::where('email', $email)->first();
-        // dd($user);
-
-        // Validate OTP
-        // $cachedOTP = Cache::get('login_otp_' . $email);
 
         if ($user === null || $user->OTP !== $otp) {
             return response()->json([
@@ -189,13 +193,13 @@ class LoginController extends Controller
                 'message' => 'Password is incorrect'
             ], 400);
         }
-        $companyDetails = Company::where('id', $user->company_id)->first()->toArray();
+        $companyDetails = Company::where(['id'=> $user->company_id, 'account_status' => 'Active'])->first()->toArray();
 
         try {
             if ($user->user_role === 'Admin') {
                 $this->checkAdminSubscription($user);
             } else {
-                // Check Manage License for regular users
+                // Check License for regular users
                 $this->checkUserLicense($user);
             }
         } catch (\Exception $e) {
@@ -222,15 +226,6 @@ class LoginController extends Controller
                 'message' => 'Invalid Credentials'
             ], 400);
         }
-
-        // $project_ids = Project::where('project_owner', $user->id)->where('company_id', $user->company_id)->pluck('project_id')->toArray();
-        // $tasks = DB::table('cxs_projects_tasks')->whereRaw("FIND_IN_SET(?, resources)", [$user->id])->get();
-
-        // foreach ($tasks as $task) {
-        //     if (!in_array($task->project_id, $project_ids)) {
-        //         array_push($project_ids, $task->project_id);
-        //     }
-        // }
 
         $projects = Project::where('company_id', $user->company_id)->get();
         $owners = $this->getOwners($user);
@@ -290,7 +285,7 @@ class LoginController extends Controller
     private function checkAdminSubscription($user)
     {
         try {
-            $subscriptionDetails = DB::table('cxs_licensed_products')->where('user_id', $user->id)->first();
+            $subscriptionDetails = DB::table('cxs_licensed_products')->where('company_id', $user->company_id)->first();
             if (!$subscriptionDetails) {
                 throw new \Exception('No subscription assigned. Please contact the site administrator.');
             }
@@ -313,29 +308,6 @@ class LoginController extends Controller
                 $invalidCardMessage = $responseData['message'] ?? 'Message not found';
                 throw new \Exception($invalidCardMessage, 400);
             }
-            
-            // if ( $subscription['status'] === 'trial' && $subscription['trial_remaining_days'] === 1 && !isset($subscription['card'])) {
-            //     throw new \Exception("You have 1 day remaining in your trial. Please add a credit card to continue using the service.", 403);
-
-            // }
-    
-            // if (isset($subscription['trial_remaining_days']) && $subscription['trial_remaining_days'] == 0) {
-            //     if (isset($subscription['status']) && in_array($subscription['status'], ['trial_expired', 'expired', 'trial']) && !isset($subscription['card'])) {
-            //         $user->user_status = "Inactive";
-            //         $user->save();
-            //         throw new \Exception("Your 14 days trial has expired.", 403);
-            //     }
-                
-                
-            //     // if (!isset($subscription['card'])) {
-            //     //     $user->user_status = "Inactive";
-            //     //     $user->save();
-            //     //     throw new \Exception("Your 14 days trial has expired.", 403);
-
-            //     // }
-            // }
-
-            // if ($user->user_type == "Try") {
             $status = $subscription['status'];
             switch ($status) {
                 case 'live':
@@ -403,7 +375,7 @@ class LoginController extends Controller
 
     private function checkUserLicense($user)
     {
-        $license = DB::table('cxs_licensed_products_subscription')->where('user_id', $user->id)->first();
+        $license = DB::table('cxs_licensed_products_subscription')->where('company_id', $user->company_id)->first();
         if (!$license) {
             throw new \Exception('No license assigned. Please contact the site administrator.');
         }
@@ -420,18 +392,18 @@ class LoginController extends Controller
             ])
             ->where('cu.user_status', 'Active')
             ->where('cu.company_id', $company_id)
-            ->where(function ($query) use ($user) {  // Added use ($user) here
-                $query->whereExists(function ($subquery) {
-                    $subquery->select(DB::raw(1))
-                        ->from('cxs_licensed_products as cp')
-                        ->whereColumn('cp.user_id', 'cu.id');
-                })
-                    ->orWhereExists(function ($subquery) {  // Already had use ($user) here
-                    $subquery->select(DB::raw(1))
-                        ->from('cxs_licensed_products_subscription as cps')
-                        ->whereColumn('cps.user_id', 'cu.id');
-                });
-            })
+            // ->where(function ($query) use ($user) {  // Added use ($user) here
+            //     $query->whereExists(function ($subquery) {
+            //         $subquery->select(DB::raw(1))
+            //             ->from('cxs_licensed_products as cp')
+            //             ->whereColumn('cp.user_id', 'cu.id');
+            //     })
+            //         ->orWhereExists(function ($subquery) {  // Already had use ($user) here
+            //         $subquery->select(DB::raw(1))
+            //             ->from('cxs_licensed_products_subscription as cps')
+            //             ->whereColumn('cps.user_id', 'cu.id');
+            //     });
+            // })
             ->orderBy('cu.full_name')
             ->get();
         return $owners;

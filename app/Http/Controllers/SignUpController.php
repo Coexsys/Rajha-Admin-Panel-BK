@@ -39,34 +39,6 @@ class SignUpController extends Controller
     {
         $this->zohoService = $zohoService;
     }
-    public function register(Request $request)
-    {
-        $validator = Validator::make($request->all(), [
-            'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:cxs_user',
-            'password' => 'required|string|min:8',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json($validator->errors(), 422);
-        }
-
-        $user = CxsUser::create([
-            'full_name' => $request->name,
-            'email' => $request->email,
-            'password' => Hash::make($request->password),
-            'last_updated_by' => ''
-        ]);
-        // Get the authenticated user
-        $user = Auth::user();
-
-        $token = $user->createToken('Personal Access Token')->accessToken;
-        // Return user details and token
-        return response()->json([
-            'user' => $user,
-            'token' => $token,
-        ], 201);
-    }
 
     public function signup(Request $request)
     {
@@ -76,7 +48,7 @@ class SignUpController extends Controller
                 'company_name' => 'required|string|max:255|unique:cxs_company',
                 'email' => 'required|string|email|max:255|unique:cxs_user',
                 'plan' => 'required|string',
-                'licenses' => 'required|integer|min:5',
+                'licenses' => 'required|integer|min:1',
             ]);
 
             if ($validator->fails()) {
