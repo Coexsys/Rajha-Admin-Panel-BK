@@ -176,7 +176,9 @@ class LoginController extends Controller
         // Clear used OTP
         Cache::forget('login_otp_' . $email);
         $user->OTP = "";
-        $user->save();
+        // Check if this is first login
+        $isFirstLogin = $user->first_login;
+        $user["show_tour"] = $isFirstLogin;
 
 
         if ($user === null) {
@@ -491,6 +493,10 @@ class LoginController extends Controller
         //     }
         // }
 
+        // Check if this is first login
+        $isFirstLogin = $user->first_login;
+        $user["show_tour"] = $isFirstLogin;
+        
         $projects = Project::where('company_id', $user->company_id)->get();
 
         $owners = $this->getOwners($user);
@@ -720,6 +726,13 @@ class LoginController extends Controller
 
     public function logout(Request $request)
     {
+        $user = auth()->user();
+        $isFirstLogin = $user->first_login;
+        // Mark as not first login after successful authentication
+        if ($isFirstLogin) {
+            $user->first_login = false;
+        }
+        $user->save();
         auth()->logout();
         return response()->json(['message' => 'Successfully logged out']);
     }

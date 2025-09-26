@@ -46,7 +46,7 @@ Route::post('/send-otp', [LoginController::class, 'sendOtp']);
 Route::get('/check-user-status/{id}', [LoginController::class, 'checkUserStatus']);
 Route::post('/verify-otp', [LoginController::class, 'verifyOtp']);
 Route::post('/reset-password', [LoginController::class, 'resetPassword']);
-Route::post('/api/logout',  [LoginController::class, 'logout']);
+// Route::post('/api/logout',  [LoginController::class, 'logout']);
 Route::get('/validate-token', [TokenValidationController::class, 'validateToken']);
 
 
