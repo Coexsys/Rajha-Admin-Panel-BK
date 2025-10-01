@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Validator;
 use App\Services\ZohoService;
 use App\Mail\ForgotPassword;
 use Illuminate\Support\Facades\Mail;  // Import the Mail facade
-use Carbon\Carbon;
+use Illuminate\Support\Carbon;
 use DateTime;
 use DateTimeZone;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +47,7 @@ class LoginController extends Controller
 
         $user = CxsUser::select("id", "company_id", "email", "full_name")->where('email', $request->email)->first();
         $user->OTP = "";
+        $user->otp_expires_at = "";
         $user->save();
         // Generate link
         $link = env('UI_URL') . "auth/forgot-password/" . md5($user->id) . "/" . md5(time()) . "/";
@@ -136,6 +137,7 @@ class LoginController extends Controller
         $user->updated_timezone = $currentTz;
         $user->last_updated_by = $user->email;
         $user->OTP = $otp;
+        $user->otp_expires_at = Carbon::now('America/Los_Angeles')->addMinutes(15);
         $user->save();
         $userDetails = ["OTP" => $otp, "user_email" => $email];
         try {
@@ -164,8 +166,8 @@ class LoginController extends Controller
         $keepSignIn = $request->input('rememberMe', '');
 
         $user = CxsUser::where('email', $email)->first();
-
-        if ($user === null || $user->OTP !== $otp) {
+        
+        if ($user === null || $user->OTP !== $otp || $user->otp_expires_at < Carbon::now('America/Los_Angeles')) {
             return response()->json([
                 'name' => 'Bad Request',
                 'target' => 'otp',
@@ -176,6 +178,7 @@ class LoginController extends Controller
         // Clear used OTP
         Cache::forget('login_otp_' . $email);
         $user->OTP = "";
+        $user->otp_expires_at = null;
         // Check if this is first login
         $isFirstLogin = $user->first_login;
         $user["show_tour"] = $isFirstLogin;
@@ -263,6 +266,7 @@ class LoginController extends Controller
         $user->updated_timezone = $currentTz;
         $user->last_updated_by = $user->email;
         $user->OTP = $otp;
+        $user->otp_expires_at = Carbon::now('America/Los_Angeles')->addMinutes(15);
         $user->save();
         $userDetails = ["OTP" => $otp, "user_email" => $email];
         try {
@@ -620,7 +624,7 @@ class LoginController extends Controller
 
             $passwordReset = CxsUser::whereRaw('md5(id) = ?', $request->id)
                 ->where('OTP', $request->otp)
-                // ->where('otp_expires_at', '>=', Carbon::now())
+                ->where('otp_expires_at', '>=', Carbon::now('America/Los_Angeles'))
                 ->first();
 
             if (!$passwordReset) {
@@ -631,7 +635,8 @@ class LoginController extends Controller
             }
 
             $passwordReset->update([
-                'OTP' => ""
+                'OTP' => "",
+                'otp_expires_at' => ""
             ]);
 
             return response()->json([
