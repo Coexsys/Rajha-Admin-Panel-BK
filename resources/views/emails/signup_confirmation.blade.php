@@ -20,9 +20,10 @@
 		<div class="row">
 			<div class="col-md-6">
 				<div id="logo" style="margin-bottom:25px;"><a href="{{ url('/') }}">
-				<img style="height: 50px;width: 55%;margin-bottom: 20px;"  src="{{ env('UI_URL', 'http://localhost:3000') }}/images/header_logo.jpg" alt="">
+						<img style="height: 50px;width: 25%;margin-bottom: 20px;"
+							src="{{ env('UI_URL', 'http://localhost:3000') }}/images/header_logo.jpg" alt="">
 
-				</a></div>
+					</a></div>
 			</div>
 		</div>
 		<div class="row" style="width:100%;display: inline-block;">
@@ -59,9 +60,10 @@
 						<td style=" padding: 5px 5px;text-align: left;">Access Link:</td>
 						<td style=" padding: 5px 5px;text-align: left;">
 							<a href="{{$userDetails['link']}}"
-								style="line-height: 24px; font-size: 15px; font-weight: 600; color: #333; background-color: #e6e6e6; border-radius: 50px; padding: 10px 20px; display: block; text-align: center; margin: 0; max-width: 190px; transition: 0.3s; text-decoration: none !important; outline: none !important;">
-								Generate Password
+								style="line-height: 24px; font-size: 15px; font-weight: 600; color: #333; background-color: #e6e6e6; border-radius: 50px; padding: 10px 20px; display: block; text-align: center; margin: 0 auto; max-width: 190px; transition: 0.3s; text-decoration: none; outline: none; border: none;">
+								Complete Signup Process
 							</a>
+
 						</td>
 					</tr>
 				</table>
@@ -84,7 +86,8 @@
 					</tr>
 					<tr>
 						<td style=" padding: 5px 5px;text-align: left;">Trial Period:</td>
-						<td style=" padding: 5px 5px;text-align: left;">{{ $userDetails['trial_remaining_days'] }}  days</td>
+						<td style=" padding: 5px 5px;text-align: left;">{{ $userDetails['trial_remaining_days'] }} days
+						</td>
 					</tr>
 					<tr>
 						<td style=" padding: 5px 5px;text-align: left;">Trial Expires on:</td>
@@ -97,7 +100,8 @@
 					<tr>
 						<td style=" padding: 5px 5px;text-align: left;">Billing Cycle:</td>
 						<td style=" padding: 5px 5px;text-align: left;">
-							{{ $userDetails['interval_unit'] == 'months' ? 'Monthly' : 'Yearly' }} until canceled</td>
+							{{ $userDetails['interval_unit'] == 'months' ? 'Monthly' : 'Yearly' }} until canceled
+						</td>
 					</tr>
 					<tr>
 						<td style=" padding: 5px 5px;text-align: left;">Next Invoice Date:</td>
@@ -114,8 +118,7 @@
 		<div class="row" style="width:100%;display: inline-block;">
 			<div class="col-md-12" style="width: 100%;float: left;">
 				<p style="margin: 0; padding-bottom: 40px; clear: both;">
-					Please reply to this email or contact us at <a href="tel:1-844-COEXSYS"
-						style="text-decoration:underline;color:#0000FF;">1-844-COEXSYS</a> for login issues.
+					If you're experiencing login issues, please respond to this email.
 				</p>
 			</div>
 		</div>
