@@ -178,7 +178,6 @@ class LoginController extends Controller
         $user->OTP = "";
         // Check if this is first login
         $isFirstLogin = $user->first_login;
-        $user["show_tour"] = $isFirstLogin;
 
 
         if ($user === null) {
@@ -232,6 +231,8 @@ class LoginController extends Controller
         $projects = Project::where('company_id', $user->company_id)->get();
         $owners = $this->getOwners($user);
         $company_logo = ($companyDetails['company_logo'] != "") ? $companyDetails['company_logo'] : null;
+        $user["show_tour"] = $isFirstLogin;
+
 
         return response()->json([
             'token' => $token,
@@ -286,7 +287,7 @@ class LoginController extends Controller
 
     private function checkAdminSubscription($user)
     {
-        try {
+        // try {
             $subscriptionDetails = DB::table('cxs_licensed_products')->where('company_id', $user->company_id)->first();
             if (!$subscriptionDetails) {
                 throw new \Exception('No subscription assigned. Please contact the site administrator.');
@@ -350,7 +351,7 @@ class LoginController extends Controller
                     $user->save();
                     $user['is_trial'] = true;
                     $user['trial_remaining_days'] = 0;
-                    throw new \Exception("Your Subscription had been Trial Expired.", 403);
+                    throw new \Exception("Your Free Trial is Expired.", 403);
                 case 'cancelled':
                     $user->user_status = "Inactive";
                     $user->save();
@@ -369,9 +370,9 @@ class LoginController extends Controller
                 }
             }
 
-        } catch (\Exception $e) {
-            throw new \Exception($e->getMessage(), $e->getCode() ?: 500);
-        }
+        // } catch (\Exception $e) {
+        //     throw new \Exception($e->getMessage(), $e->getCode() ?: 500);
+        // }
 
     }
 
